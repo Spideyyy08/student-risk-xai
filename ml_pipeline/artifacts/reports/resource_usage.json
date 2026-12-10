@@ -1,0 +1,11 @@
+{
+  "dataset_rows_train": 2400,
+  "dataset_rows_test": 600,
+  "train_time_seconds": 1.431,
+  "single_row_prediction_latency_ms": {
+    "mean": 7.38,
+    "p95": 10.55,
+    "min": 6.23,
+    "max": 12.37
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "decide_risk_rule": {
+    "accuracy": 0.755,
+    "macro_precision": 0.7401,
+    "macro_recall": 0.7478,
+    "macro_f1": 0.7422,
+    "high_as_low_count": 13,
+    "actual_high_count": 152,
+    "high_as_low_rate": 0.0855,
+    "per_class": {
+      "Low": {
+        "precision": 0.8538,
+        "recall": 0.806,
+        "f1_score": 0.8292,
+        "support": 268
+      },
+      "Medium": {
+        "precision": 0.7,
+        "recall": 0.6611,
+        "f1_score": 0.68,
+        "support": 180
+      },
+      "High": {
+        "precision": 0.6667,
+        "recall": 0.7763,
+        "f1_score": 0.7173,
+        "support": 152
+      }
+    },
+    "confusion_matrix": [
+      [
+        216,
+        30,
+        22
+      ],
+      [
+        24,
+        119,
+        37
+      ],
+      [
+        13,
+        21,
+        118
+      ]
+    ]
+  },
+  "argmax_rule": {
+    "accuracy": 0.7867,
+    "macro_precision": 0.7759,
+    "macro_recall": 0.7837,
+    "macro_f1": 0.7788,
+    "high_as_low_count": 13,
+    "actual_high_count": 152,
+    "high_as_low_rate": 0.0855,
+    "per_class": {
+      "Low": {
+        "precision": 0.8543,
+        "recall": 0.8097,
+        "f1_score": 0.8314,
+        "support": 268
+      },
+      "Medium": {
+        "precision": 0.7557,
+        "recall": 0.7389,
+        "f1_score": 0.7472,
+        "support": 180
+      },
+      "High": {
+        "precision": 0.7176,
+        "recall": 0.8026,
+        "f1_score": 0.7578,
+        "support": 152
+      }
+    },
+    "confusion_matrix": [
+      [
+        217,
+        26,
+        25
+      ],
+      [
+        24,
+        133,
+        23
+      ],
+      [
+        13,
+        17,
+        122
+      ]
+    ]
+  },
+  "accuracy": 0.755,
+  "macro_precision": 0.7401,
+  "macro_recall": 0.7478,
+  "macro_f1": 0.7422,
+  "high_as_low_count": 13,
+  "actual_high_count": 152,
+  "high_as_low_rate": 0.0855,
+  "per_class": {
+    "Low": {
+      "precision": 0.8538,
+      "recall": 0.806,
+      "f1_score": 0.8292,
+      "support": 268
+    },
+    "Medium": {
+      "precision": 0.7,
+      "recall": 0.6611,
+      "f1_score": 0.68,
+      "support": 180
+    },
+    "High": {
+      "precision": 0.6667,
+      "recall": 0.7763,
+      "f1_score": 0.7173,
+      "support": 152
+    }
+  },
+  "confusion_matrix": [
+    [
+      216,
+      30,
+      22
+    ],
+    [
+      24,
+      119,
+      37
+    ],
+    [
+      13,
+      21,
+      118
+    ]
+  ],
+  "classes": [
+    "Low",
+    "Medium",
+    "High"
+  ]
+}
