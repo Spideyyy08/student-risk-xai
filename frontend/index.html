@@ -1,331 +1,320 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign In — Academic Portal</title>
-  <meta name="description" content="Explainable AI-Based Student Academic Risk Prediction and Personalized Early Intervention System." />
-  <link rel="stylesheet" href="/assets/css/base.css" />
-  <link rel="stylesheet" href="/assets/css/components.css" />
-  <style>
-    body {
-      min-height: 100vh;
-      background-color: #F0F2F6;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px 16px;
-      font-family: var(--font-sans);
-      margin: 0;
-    }
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign in | Student Risk XAI</title>
+    <meta
+      name="description"
+      content="Sign in to the Student Risk XAI academic risk workspace."
+    />
+    <link rel="stylesheet" href="/assets/css/tokens.css" />
+    <link rel="stylesheet" href="/assets/css/base.css" />
+    <link rel="stylesheet" href="/assets/css/components.css" />
+    <style>
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        padding: 32px 20px;
+      }
 
-    .login-center-wrapper {
-      width: 100%;
-      max-width: 440px;
-    }
+      .login-shell {
+        width: 100%;
+        max-width: 352px;
+      }
 
-    /* Main Card */
-    .login-card {
-      background-color: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xl);
-      padding: 38px 34px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
-    }
+      .login-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 34px;
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
 
-    .login-card-header {
-      text-align: center;
-      margin-bottom: 26px;
-    }
+      .login-brand .brand-mark {
+        width: 24px;
+        height: 24px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--ink);
+        border-radius: 5px;
+        font: 600 10px/1 var(--font-mono);
+        letter-spacing: -0.03em;
+      }
 
-    .login-card-title {
-      font-size: 24px;
-      font-weight: 700;
-      color: var(--ink);
-      margin: 0 0 6px 0;
-      letter-spacing: -0.01em;
-    }
+      .login-heading {
+        margin: 0 0 6px;
+        color: var(--ink);
+        font-size: 25px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.035em;
+      }
 
-    .login-card-desc {
-      font-size: 13.5px;
-      color: var(--text-muted);
-      margin: 0;
-      line-height: 1.45;
-    }
+      .login-shell .form-group {
+        margin-bottom: 16px;
+      }
 
-    .form-group-lg {
-      margin-bottom: 18px;
-    }
+      .login-shell .form-label {
+        margin-bottom: 6px;
+        color: var(--text-strong);
+        font-size: 12.5px;
+        font-weight: 500;
+      }
 
-    .form-label-lg {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--ink);
-      margin-bottom: 6px;
-    }
+      .login-shell .form-control {
+        height: 42px;
+        font-size: 14px;
+      }
 
-    .form-control-lg {
-      width: 100%;
-      height: 44px;
-      padding: 8px 14px;
-      font-size: 14.5px;
-      color: var(--text);
-      background-color: #FFFFFF;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      font-family: var(--font-sans);
-      transition: all 0.15s ease;
-      box-sizing: border-box;
-    }
+      .password-wrapper {
+        position: relative;
+      }
 
-    .form-control-lg:focus {
-      outline: none;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(138, 109, 47, 0.16);
-    }
+      .password-wrapper .form-control {
+        padding-right: 58px;
+      }
 
-    .password-wrapper {
-      position: relative;
-    }
+      .btn-toggle-pass {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        padding: 4px 6px;
+        border: 0;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 11.5px;
+        font-weight: 500;
+      }
 
-    .btn-toggle-pass {
-      position: absolute;
-      right: 12px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      padding: 4px;
-      user-select: none;
-    }
+      .btn-toggle-pass:hover {
+        color: var(--ink);
+        background: var(--surface-selected);
+      }
 
-    .btn-toggle-pass:hover {
-      color: var(--ink);
-    }
+      .btn-login {
+        width: 100%;
+        height: 42px;
+        margin-top: 6px;
+      }
 
-    .btn-login {
-      width: 100%;
-      height: 44px;
-      background-color: var(--ink);
-      color: #FFFFFF;
-      font-size: 14.5px;
-      font-weight: 600;
-      border-radius: var(--radius);
-      border: none;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: background-color 0.15s ease, transform 0.05s ease;
-      margin-top: 8px;
-      font-family: var(--font-sans);
-    }
+      .login-error {
+        margin-bottom: 14px;
+      }
 
-    .btn-login:hover {
-      background-color: var(--ink-hover);
-    }
+      .quick-login {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+      }
 
-    .btn-login:active {
-      transform: translateY(1px);
-    }
+      .quick-login .btn {
+        min-height: 36px;
+        justify-content: center;
+        padding: 0 8px;
+        font-size: 12px;
+      }
 
-    .btn-login:disabled {
-      opacity: 0.65;
-      cursor: not-allowed;
-    }
+      .quick-login .btn:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
 
-    /* Role Quick-Pick Chips */
-    .role-section {
-      margin-top: 24px;
-      padding-top: 20px;
-      border-top: 1px solid var(--border);
-    }
-
-    .role-section-label {
-      font-size: 11.5px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      margin-bottom: 10px;
-      text-align: center;
-    }
-
-    .role-chips {
-      display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
-      gap: 8px;
-    }
-
-    .role-chip {
-      background: #F4F6F9;
-      border: 1px solid #DCE1E8;
-      border-radius: var(--radius);
-      padding: 8px 6px;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      font-family: var(--font-sans);
-    }
-
-    .role-chip:hover {
-      background: #EAEFF6;
-      border-color: var(--ink);
-    }
-
-    .role-chip.active {
-      background: #FFFFFF;
-      border-color: var(--accent);
-      box-shadow: 0 0 0 2px var(--accent);
-    }
-
-    .role-chip-name {
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--ink);
-    }
-
-    .role-chip-sub {
-      font-size: 10.5px;
-      color: var(--text-muted);
-      font-family: var(--font-mono);
-    }
-  </style>
-</head>
-<body>
-
-  <div class="login-center-wrapper">
-    <!-- Main Centered Sign-In Card -->
-    <div class="login-card">
-      <div class="login-card-header">
-        <h1 class="login-card-title">Sign In</h1>
-        <p class="login-card-desc">Enter your credentials to access the academic portal</p>
+      @media (max-width: 420px) {
+        .login-brand {
+          margin-bottom: 28px;
+        }
+        .login-heading {
+          font-size: 22px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="login-shell">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">SR</span>
+        <span>Student Risk XAI</span>
       </div>
 
+      <h1 class="login-heading">Sign in</h1>
       <form id="loginForm" novalidate>
-        <div class="form-group-lg">
-          <label for="usernameInput" class="form-label-lg">Username / Institutional ID</label>
-          <input type="text" id="usernameInput" class="form-control-lg" autocomplete="username" required value="teacher" placeholder="e.g. teacher or prof.sharma" />
+        <div
+          id="loginError"
+          class="form-error login-error"
+          role="alert"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <div class="form-group">
+          <label for="usernameInput" class="form-label"
+            >Username / institutional ID</label
+          >
+          <input
+            type="text"
+            id="usernameInput"
+            name="username"
+            class="form-control"
+            autocomplete="username"
+            required
+            placeholder="Institutional username"
+          />
         </div>
 
-        <div class="form-group-lg">
-          <label for="passwordInput" class="form-label-lg">Password</label>
+        <div class="form-group">
+          <label for="passwordInput" class="form-label">Password</label>
           <div class="password-wrapper">
-            <input type="password" id="passwordInput" class="form-control-lg" autocomplete="current-password" required value="vit2026" />
-            <button type="button" id="togglePasswordBtn" class="btn-toggle-pass" aria-label="Toggle password visibility">Show</button>
+            <input
+              type="password"
+              id="passwordInput"
+              name="password"
+              class="form-control"
+              autocomplete="current-password"
+              required
+              placeholder="Password"
+            />
+            <button
+              type="button"
+              id="togglePasswordBtn"
+              class="btn-toggle-pass"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              Show
+            </button>
           </div>
         </div>
 
-        <div id="loginError" class="form-error" style="display: none; margin-bottom: 14px; padding: 10px 12px; background: #FDE8E8; border: 1px solid rgba(176,58,58,0.25); border-radius: 4px; font-size: 12.5px;"></div>
-
-        <button type="submit" id="btnSubmit" class="btn-login">
-          <span>Sign In to Dashboard</span>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+        <button type="submit" id="btnSubmit" class="btn btn-primary btn-login">
+          <span>Sign in</span>
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M5 12h14M12 5l7 7-7 7" />
+          </svg>
         </button>
       </form>
 
-      <!-- Quick Switch Demo Roles -->
-      <div class="role-section">
-        <div class="role-section-label">Demo Accounts (1-Click Fill)</div>
-        <div class="role-chips">
-          <button type="button" class="role-chip active" id="chipTeacher" data-user="teacher" data-pass="vit2026">
-            <span class="role-chip-name">Faculty</span>
-            <span class="role-chip-sub">teacher</span>
-          </button>
-          <button type="button" class="role-chip" id="chipAdmin" data-user="admin" data-pass="admin123">
-            <span class="role-chip-name">Admin</span>
-            <span class="role-chip-sub">admin</span>
-          </button>
-          <button type="button" class="role-chip" id="chipStudent" data-user="student" data-pass="student123">
-            <span class="role-chip-name">Student</span>
-            <span class="role-chip-sub">student</span>
-          </button>
-        </div>
+      <div class="quick-login" aria-label="Quick role login">
+        <button type="button" class="btn btn-secondary" data-role="TEACHER">
+          Faculty
+        </button>
+        <button type="button" class="btn btn-secondary" data-role="ADMIN">
+          Admin
+        </button>
+        <button type="button" class="btn btn-secondary" data-role="STUDENT">
+          Student
+        </button>
       </div>
-    </div>
-  </div>
+    </main>
 
-  <script src="/assets/js/config.js"></script>
-  <script src="/assets/js/utils.js"></script>
-  <script src="/assets/js/mock-data.js"></script>
-  <script src="/assets/js/api.js"></script>
-  <script src="/assets/js/auth.js"></script>
-  <script>
-    (function() {
-      'use strict';
-      if (window.Auth && window.Auth.isAuthenticated()) {
-        window.location.href = '/pages/dashboard.html';
-        return;
-      }
+    <script src="/assets/js/config.js"></script>
+    <script src="/assets/js/utils.js"></script>
+    <script src="/assets/js/mock-data.js"></script>
+    <script src="/assets/js/api.js"></script>
+    <script src="/assets/js/auth.js"></script>
+    <script>
+      (function () {
+        "use strict";
 
-      const form = document.getElementById('loginForm');
-      const errBox = document.getElementById('loginError');
-      const btn = document.getElementById('btnSubmit');
-      const userInput = document.getElementById('usernameInput');
-      const passInput = document.getElementById('passwordInput');
-      const togglePass = document.getElementById('togglePasswordBtn');
-
-      togglePass.addEventListener('click', () => {
-        if (passInput.type === 'password') {
-          passInput.type = 'text';
-          togglePass.textContent = 'Hide';
-        } else {
-          passInput.type = 'password';
-          togglePass.textContent = 'Show';
-        }
-      });
-
-      // Role quick-fill chips
-      const chips = document.querySelectorAll('.role-chip');
-      chips.forEach(chip => {
-        chip.addEventListener('click', () => {
-          chips.forEach(c => c.classList.remove('active'));
-          chip.classList.add('active');
-          userInput.value = chip.dataset.user;
-          passInput.value = chip.dataset.pass;
-          errBox.style.display = 'none';
-        });
-      });
-
-      form.addEventListener('submit', async function(e) {
-        e.preventDefault();
-        errBox.style.display = 'none';
-        errBox.textContent = '';
-        btn.disabled = true;
-        btn.querySelector('span').textContent = 'Authenticating...';
-
-        const u = userInput.value.trim();
-        const p = passInput.value.trim();
-
-        if (!u || !p) {
-          errBox.textContent = 'Please enter both username and password.';
-          errBox.style.display = 'block';
-          btn.disabled = false;
-          btn.querySelector('span').textContent = 'Sign In to Dashboard';
+        if (window.Auth && window.Auth.isAuthenticated()) {
+          window.location.replace("/pages/dashboard.html");
           return;
         }
 
-        try {
-          const authData = await window.API.login(u, p);
-          window.Auth.setSession(authData);
-          window.location.href = '/pages/dashboard.html';
-        } catch (err) {
-          errBox.textContent = err.message || 'Invalid username or password.';
-          errBox.style.display = 'block';
-          btn.disabled = false;
-          btn.querySelector('span').textContent = 'Sign In to Dashboard';
+        const form = document.getElementById("loginForm");
+        const errBox = document.getElementById("loginError");
+        const btn = document.getElementById("btnSubmit");
+        const btnLabel = btn.querySelector("span");
+        const userInput = document.getElementById("usernameInput");
+        const passInput = document.getElementById("passwordInput");
+        const togglePass = document.getElementById("togglePasswordBtn");
+        const quickLoginButtons = Array.from(
+          document.querySelectorAll(".quick-login [data-role]"),
+        );
+
+        function showError(message) {
+          errBox.textContent = message;
+          errBox.hidden = false;
         }
-      });
-    })();
-  </script>
-</body>
+
+        function setBusy(busy) {
+          btn.disabled = busy;
+          btnLabel.textContent = busy ? "Signing in…" : "Sign in";
+          quickLoginButtons.forEach(function (button) {
+            button.disabled = busy;
+          });
+        }
+
+        togglePass.addEventListener("click", function () {
+          const showing = passInput.type === "text";
+          passInput.type = showing ? "password" : "text";
+          togglePass.textContent = showing ? "Show" : "Hide";
+          togglePass.setAttribute(
+            "aria-label",
+            showing ? "Show password" : "Hide password",
+          );
+          togglePass.setAttribute("aria-pressed", String(!showing));
+        });
+
+        quickLoginButtons.forEach(function (button) {
+          button.addEventListener("click", async function () {
+            errBox.hidden = true;
+            errBox.textContent = "";
+            setBusy(true);
+            try {
+              const authData = await window.API.demoLogin(button.dataset.role);
+              window.Auth.setSession(authData, "demo");
+              window.location.replace("/pages/dashboard.html");
+            } catch (error) {
+              showError(
+                error.message || "The account could not be opened.",
+              );
+              setBusy(false);
+            }
+          });
+        });
+
+        form.addEventListener("submit", async function (event) {
+          event.preventDefault();
+          errBox.hidden = true;
+          errBox.textContent = "";
+
+          const username = userInput.value.trim();
+          const password = passInput.value;
+
+          if (!username || !password) {
+            showError("Enter both your username and password.");
+            return;
+          }
+
+          setBusy(true);
+          try {
+            const authData = await window.API.login(username, password);
+            window.Auth.setSession(authData, "live");
+            window.location.replace("/pages/dashboard.html");
+          } catch (error) {
+            showError(error.message || "Unable to sign in.");
+            setBusy(false);
+          }
+        });
+      })();
+    </script>
+  </body>
 </html>
