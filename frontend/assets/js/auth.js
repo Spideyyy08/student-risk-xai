@@ -1,9 +1,8 @@
-/**
- * Authentication and Role Guard Module
- * Uses sessionStorage for secure session lifetime token retention
- */
-(function(window) {
+/** Session helpers and frontend route guard. API permissions remain authoritative. */
+(function (window) {
   'use strict';
+
+  const KEYS = ['access_token', 'user_role', 'user_name', 'student_id', 'app_mode'];
 
   function isAuthenticated() {
     return Boolean(sessionStorage.getItem('access_token'));
@@ -13,57 +12,47 @@
     return {
       token: sessionStorage.getItem('access_token'),
       role: sessionStorage.getItem('user_role') || 'TEACHER',
-      name: sessionStorage.getItem('user_name') || 'Faculty Member'
+      name: sessionStorage.getItem('user_name') || 'Faculty member',
+      studentId: sessionStorage.getItem('student_id') || '',
+      mode: sessionStorage.getItem('app_mode') || 'live'
     };
   }
 
-  function setSession(authData) {
+  function setSession(authData, mode = 'live') {
+    KEYS.forEach((key) => sessionStorage.removeItem(key));
     sessionStorage.setItem('access_token', authData.access_token);
     sessionStorage.setItem('user_role', authData.role);
     sessionStorage.setItem('user_name', authData.name);
+    sessionStorage.setItem('student_id', authData.student_id || '');
+    sessionStorage.setItem('app_mode', mode);
   }
 
   function logout() {
-    sessionStorage.removeItem('access_token');
-    sessionStorage.removeItem('user_role');
-    sessionStorage.removeItem('user_name');
+    KEYS.forEach((key) => sessionStorage.removeItem(key));
     window.location.href = '/index.html';
   }
 
-  /**
-   * Guard protected pages. If unauthenticated, redirect to login.
-   * If authenticated but trying to access index.html, redirect to dashboard.
-   */
   function guard() {
     const path = window.location.pathname;
-    const isLoginPage = path.endsWith('index.html') || path === '/' || path.endsWith('/frontend/');
-
+    const isLogin = path.endsWith('index.html') || path === '/' || path.endsWith('/frontend/');
     if (!isAuthenticated()) {
-      if (!isLoginPage) {
-        window.location.href = '/index.html';
-      }
+      if (!isLogin) window.location.replace('/index.html');
       return;
     }
 
-    if (isLoginPage && isAuthenticated()) {
-      window.location.href = '/pages/dashboard.html';
+    if (isLogin) {
+      window.location.replace('/pages/dashboard.html');
       return;
     }
 
-    // Role-based route guard: Students cannot access Data Entry, Interventions, or the full Student Directory
     const user = getUser();
     if (user.role === 'STUDENT') {
+      const studentId = encodeURIComponent(user.studentId);
       if (path.includes('data-entry.html') || path.includes('interventions.html') || path.includes('students.html')) {
-        window.location.href = '/pages/student-detail.html?id=STU101';
+        window.location.replace(`/pages/student-detail.html?id=${studentId}`);
       }
     }
   }
 
-  window.Auth = {
-    isAuthenticated,
-    getUser,
-    setSession,
-    logout,
-    guard
-  };
+  window.Auth = { isAuthenticated, getUser, setSession, logout, guard };
 })(window);
