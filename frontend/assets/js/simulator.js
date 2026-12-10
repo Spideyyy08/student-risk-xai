@@ -16,26 +16,22 @@
       const urlParams = new URLSearchParams(window.location.search);
       const user = window.Auth ? window.Auth.getUser() : null;
 
+      if (window.Auth.getUser().mode === 'live' && sessionStorage.getItem('academic_semester') === 'sem4') {
+        throw new Error('The current /simulator/what-if endpoint evaluates sem5 only. Switch to Sem 5 to run a live simulation.');
+      }
       if (user && user.role === 'STUDENT') {
-        activeStudentId = 'STU101';
+        activeStudentId = user.studentId;
         const selectorEl = document.querySelector('.selector-left');
-        if (selectorEl) {
-          selectorEl.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-              <span class="badge badge-risk-high">High Risk</span>
-              <strong style="color: var(--ink); font-size: 14px;">Aditya Kulkarni (221101) &bull; Div SEDA-A</strong>
-              <span class="text-muted" style="font-size: 12.5px;">&mdash; Self-Remediation Goal Simulator</span>
-              <span class="recalculating-indicator" id="recalcStatus" aria-live="polite">Recalculating...</span>
-            </div>
-          `;
-        }
+        if (selectorEl) selectorEl.innerHTML = `<strong>Personal what-if simulation</strong><span class="text-muted">Hypothetical only; this will not change official records.</span><span class="recalculating-indicator" id="recalcStatus" aria-live="polite">Recalculating…</span>`;
       } else {
-        activeStudentId = urlParams.get('student_id') || 'STU101';
+        activeStudentId = urlParams.get('student_id') || '';
 
         // Load all students for the dropdown
-        const studentsData = await window.API.getStudents({ page: 1 });
+        const studentsData = await window.API.getStudents({ page: 1, page_size: 200 });
         const select = document.getElementById('studentSelect');
-        const allStudents = window.MockData ? window.MockData.STUDENTS : (studentsData.items || []);
+        const allStudents = studentsData.items || [];
+        if (!allStudents.length) throw new Error('No student records are available for simulation.');
+        if (!activeStudentId) activeStudentId = allStudents[0].id;
 
         if (select) {
           select.innerHTML = '';
@@ -52,22 +48,24 @@
             loadStudentData(activeStudentId);
           });
 
-          // Initialize modern rich dropdown
-          if (window.ModernSelect) {
-            new window.ModernSelect(select);
-          }
         }
       }
 
       setupControls();
       await loadStudentData(activeStudentId);
+      window.addEventListener('academicSemesterChanged', () => {
+        if (window.Auth.getUser().mode === 'live' && sessionStorage.getItem('academic_semester') === 'sem4') { showError('The current /simulator/what-if endpoint evaluates sem5 only. Switch to Sem 5 to run a live simulation.'); return; }
+        loadStudentData(activeStudentId);
+      });
     } catch (err) {
       console.error('Failed to init simulator:', err);
+      showError(err.message || 'The simulator could not be loaded.');
     }
   }
 
   async function loadStudentData(studentId) {
     showRecalc(true);
+    currentStudent = null;
     try {
       const student = await window.API.getStudentById(studentId);
       currentStudent = student;
@@ -88,6 +86,8 @@
       await runSimulation();
     } catch (err) {
       console.error('Error loading student for simulator:', err);
+      showError(err.message || 'Student simulation data could not be loaded.');
+      clearSimulationResult();
     } finally {
       showRecalc(false);
     }
@@ -150,6 +150,8 @@
     });
   }
 
+  function showError(message) { const target=document.getElementById('simulatorError'); if(target){target.textContent=message;target.hidden=false;} }
+
   function showRecalc(visible) {
     const el = document.getElementById('recalcStatus');
     if (el) {
@@ -176,14 +178,38 @@
       renderSimulationResult(result);
     } catch (err) {
       console.error('Simulation calculation failed:', err);
+      showError(err.message || 'Simulation could not be calculated.');
+      clearSimulationResult();
     } finally {
       showRecalc(false);
     }
   }
 
+  function clearSimulationResult() {
+    ['currentRiskBadge', 'simulatedRiskBadge'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = '—';
+    });
+    ['curr', 'sim'].forEach((prefix) => {
+      ['Low', 'Med', 'High'].forEach((level) => {
+        const bar = document.getElementById(`${prefix}Prob${level}Bar`);
+        const value = document.getElementById(`${prefix}Prob${level}Val`);
+        if (bar) bar.style.width = '0%';
+        if (value) value.textContent = '—';
+      });
+    });
+    const summary = document.getElementById('shiftSummaryText');
+    if (summary) summary.textContent = 'No simulation result is available.';
+    const shap = document.getElementById('simShapContainer');
+    if (shap) shap.innerHTML = '<div class="state-error" role="status">Simulation contributions are unavailable.</div>';
+  }
+
   function renderSimulationResult(result) {
     const curr = result.current;
     const sim = result.simulated;
+
+    const error=document.getElementById('simulatorError'); if(error) error.hidden=true;
+    const disclosure=document.getElementById('simulationDisclosure'); if(disclosure) disclosure.textContent = 'Hypothetical scenario only. Official academic records are not changed.';
 
     // Badges
     document.getElementById('currentRiskBadge').innerHTML = window.Utils.renderRiskBadge(curr.risk_level);
@@ -251,7 +277,7 @@
           <div class="shap-header">
             <span class="shap-feature">${window.Utils.escapeHtml(f.label)}: <strong class="mono">${window.Utils.escapeHtml(f.value)}</strong></span>
             <span class="shap-contribution-text ${isPositive ? 'positive' : 'negative'}">
-              ${sign}${f.shap} impact
+              ${sign}${f.shap} contribution
             </span>
           </div>
           <div class="shap-visual">
