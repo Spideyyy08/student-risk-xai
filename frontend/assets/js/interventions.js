@@ -23,6 +23,7 @@
     await loadStudentRoster();
     await loadInterventions();
     setupEvents();
+    window.addEventListener('academicSemesterChanged', loadInterventions);
   }
 
   let modStudent = null, modType = null, modStatus = null, modFilter = null;
@@ -30,7 +31,8 @@
   async function loadStudentRoster() {
     try {
       const select = document.getElementById('intStudentSelect');
-      const allStudents = window.MockData ? window.MockData.STUDENTS : [];
+      const response = await window.API.getStudents({ page: 1, page_size: 200 });
+      const allStudents = response.items || [];
       select.innerHTML = '<option value="">Select student...</option>';
 
       allStudents.forEach(st => {
@@ -40,14 +42,11 @@
         select.appendChild(opt);
       });
 
-      if (window.ModernSelect) {
-        modStudent = new window.ModernSelect(select);
-        modType = new window.ModernSelect(document.getElementById('intTypeSelect'));
-        modStatus = new window.ModernSelect(document.getElementById('intStatusSelect'));
-        modFilter = new window.ModernSelect(document.getElementById('statusFilterSelect'));
-      }
+      select.disabled = false;
     } catch (err) {
       console.error('Failed to populate student roster:', err);
+      const save=document.getElementById('btnSaveIntervention'); if(save) save.disabled=true;
+      const message=document.getElementById('intFormMessage'); if(message){message.className='form-error';message.setAttribute('role','alert');message.textContent=`Student roster unavailable: ${err.message}`;message.style.display='block';}
     }
   }
 
@@ -56,11 +55,12 @@
     tbody.innerHTML = '<tr><td colspan="5" class="state-loading">Loading logged interventions...</td></tr>';
 
     try {
-      allInterventions = await window.API.getInterventions();
+      const semester=sessionStorage.getItem('academic_semester')||'sem5';
+      allInterventions = (await window.API.getInterventions()).filter((item)=>item.semester===semester);
       renderInterventionsTable();
     } catch (err) {
       console.error('Failed to load interventions:', err);
-      tbody.innerHTML = '<tr><td colspan="5" class="state-error">Failed to load intervention records.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="5" class="state-error" role="alert">${window.Utils.escapeHtml(err.message || 'Failed to load intervention records.')}</td></tr>`;
     }
   }
 
@@ -77,7 +77,7 @@
     const isAdmin = user && user.role === 'ADMIN';
 
     if (isAdmin) {
-      document.getElementById('interventionStatsSubtitle').textContent = `${list.length} department records (HOD Oversight: SEDA-A & SEDA-B)`;
+      document.getElementById('interventionStatsSubtitle').textContent = `${list.length} records in the current selection`;
     } else {
       document.getElementById('interventionStatsSubtitle').textContent = `${list.length} total records logged`;
     }
@@ -89,7 +89,6 @@
 
     let html = '';
     list.forEach(i => {
-      const advisor = i.division === 'SEDA-B' ? 'Prof. V. N. Joshi' : 'Prof. A. S. Sharma';
       html += `
         <tr>
           <td class="col-num" style="white-space: nowrap;">${window.Utils.formatDate(i.date)}</td>
@@ -97,7 +96,6 @@
             <strong>${window.Utils.escapeHtml(i.student_name)}</strong>
             <div class="text-muted" style="font-size: 11px;">
               Div ${window.Utils.escapeHtml(i.division || 'SEDA-A')}
-              ${isAdmin ? `&bull; <span style="color: var(--ink); font-weight: 500;">Advisor: ${advisor}</span>` : ''}
             </div>
           </td>
           <td>${window.Utils.escapeHtml(i.type)}</td>
@@ -135,6 +133,7 @@
 
       if (!studentId || !notes) {
         msgBox.className = 'form-error';
+        msgBox.setAttribute('role','alert');
         msgBox.textContent = 'Please fill in all required fields.';
         msgBox.style.display = 'block';
         return;
@@ -157,14 +156,15 @@
         renderInterventionsTable();
 
         msgBox.className = 'footnote';
-        msgBox.style.color = 'var(--risk-low)';
-        msgBox.textContent = 'Intervention saved successfully.';
+        msgBox.setAttribute('role','status');
+        msgBox.textContent = res.demo_only ? res.message : (res.message || 'Intervention recorded by the academic service.');
         msgBox.style.display = 'block';
 
         // Clear notes
         document.getElementById('intNotesInput').value = '';
       } catch (err) {
         msgBox.className = 'form-error';
+        msgBox.setAttribute('role','alert');
         msgBox.textContent = err.message || 'Failed to save intervention.';
         msgBox.style.display = 'block';
       }
