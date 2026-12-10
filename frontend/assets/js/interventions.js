@@ -1,20 +1,19 @@
 /**
- * Interventions Page Controller
+ * Interventions Page Controller (Live Roster + Inline Status Updates)
  */
 (function() {
   'use strict';
 
   let allInterventions = [];
+  let modStudent = null, modType = null, modStatus = null, modFilter = null;
 
   async function init() {
-    // Check role guard (STUDENT cannot access)
     const user = window.Auth ? window.Auth.getUser() : null;
     if (user && user.role === 'STUDENT') {
       window.location.href = '/pages/dashboard.html';
       return;
     }
 
-    // Set today's date
     const dateInput = document.getElementById('intDateInput');
     if (dateInput) {
       dateInput.value = new Date().toISOString().split('T')[0];
@@ -23,14 +22,18 @@
     await loadStudentRoster();
     await loadInterventions();
     setupEvents();
-  }
 
-  let modStudent = null, modType = null, modStatus = null, modFilter = null;
+    window.addEventListener('academicSemesterChanged', async () => {
+      await loadStudentRoster();
+      await loadInterventions();
+    });
+  }
 
   async function loadStudentRoster() {
     try {
       const select = document.getElementById('intStudentSelect');
-      const allStudents = window.MockData ? window.MockData.STUDENTS : [];
+      const res = await window.API.getStudents({ page: 1, page_size: 200 });
+      const allStudents = res.items || [];
       select.innerHTML = '<option value="">Select student...</option>';
 
       allStudents.forEach(st => {
@@ -41,10 +44,12 @@
       });
 
       if (window.ModernSelect) {
-        modStudent = new window.ModernSelect(select);
-        modType = new window.ModernSelect(document.getElementById('intTypeSelect'));
-        modStatus = new window.ModernSelect(document.getElementById('intStatusSelect'));
-        modFilter = new window.ModernSelect(document.getElementById('statusFilterSelect'));
+        if (modStudent && modStudent.refresh) modStudent.refresh();
+        else modStudent = new window.ModernSelect(select);
+
+        if (!modType) modType = new window.ModernSelect(document.getElementById('intTypeSelect'));
+        if (!modStatus) modStatus = new window.ModernSelect(document.getElementById('intStatusSelect'));
+        if (!modFilter) modFilter = new window.ModernSelect(document.getElementById('statusFilterSelect'));
       }
     } catch (err) {
       console.error('Failed to populate student roster:', err);
@@ -54,9 +59,10 @@
   async function loadInterventions() {
     const tbody = document.getElementById('interventionsTableBody');
     tbody.innerHTML = '<tr><td colspan="5" class="state-loading">Loading logged interventions...</td></tr>';
+    const semester = sessionStorage.getItem('academic_semester') || 'sem5';
 
     try {
-      allInterventions = await window.API.getInterventions();
+      allInterventions = await window.API.getInterventions({ semester });
       renderInterventionsTable();
     } catch (err) {
       console.error('Failed to load interventions:', err);
@@ -76,21 +82,18 @@
     const user = window.Auth ? window.Auth.getUser() : null;
     const isAdmin = user && user.role === 'ADMIN';
 
-    if (isAdmin) {
-      document.getElementById('interventionStatsSubtitle').textContent = `${list.length} department records (HOD Oversight: SEDA-A & SEDA-B)`;
-    } else {
-      document.getElementById('interventionStatsSubtitle').textContent = `${list.length} total records logged`;
-    }
+    document.getElementById('interventionStatsSubtitle').textContent = isAdmin
+      ? `${list.length} department records (HOD Oversight: SEDA-A & SEDA-B)`
+      : `${list.length} total records logged`;
 
     if (list.length === 0) {
       tbody.innerHTML = '<tr><td colspan="5" class="state-empty">No interventions matching criteria.</td></tr>';
       return;
     }
 
-    let html = '';
-    list.forEach(i => {
+    tbody.innerHTML = list.map(i => {
       const advisor = i.division === 'SEDA-B' ? 'Prof. V. N. Joshi' : 'Prof. A. S. Sharma';
-      html += `
+      return `
         <tr>
           <td class="col-num" style="white-space: nowrap;">${window.Utils.formatDate(i.date)}</td>
           <td>
@@ -101,7 +104,16 @@
             </div>
           </td>
           <td>${window.Utils.escapeHtml(i.type)}</td>
-          <td>${window.Utils.renderStatusBadge(i.status)}</td>
+          <td>
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              ${window.Utils.renderStatusBadge(i.status)}
+              <select class="form-select int-status-update" data-int-id="${i.id}" style="padding: 2px 24px 2px 6px; font-size: 11.5px; width: auto;" aria-label="Update status">
+                <option value="Planned" ${i.status === 'Planned' ? 'selected' : ''}>Planned</option>
+                <option value="In progress" ${i.status === 'In progress' ? 'selected' : ''}>In progress</option>
+                <option value="Completed" ${i.status === 'Completed' ? 'selected' : ''}>Completed</option>
+              </select>
+            </div>
+          </td>
           <td>
             <div style="max-width: 380px; font-size: 12.5px; line-height: 1.4;">
               ${window.Utils.escapeHtml(i.notes)}
@@ -109,9 +121,24 @@
           </td>
         </tr>
       `;
-    });
+    }).join('');
 
-    tbody.innerHTML = html;
+    tbody.querySelectorAll('.int-status-update').forEach(sel => {
+      sel.addEventListener('change', async (e) => {
+        const id = Number(e.target.dataset.intId);
+        const newStatus = e.target.value;
+        e.target.disabled = true;
+        try {
+          const res = await window.API.updateIntervention(id, { status: newStatus });
+          const idx = allInterventions.findIndex(x => x.id === id);
+          if (idx >= 0 && res.item) allInterventions[idx] = res.item;
+          renderInterventionsTable();
+        } catch (err) {
+          alert(err.message || 'Failed to update status.');
+          renderInterventionsTable();
+        }
+      });
+    });
   }
 
   function setupEvents() {
@@ -149,19 +176,15 @@
           notes
         });
 
-        // Prepend to current list
         if (res.item) {
           allInterventions.unshift(res.item);
         }
 
         renderInterventionsTable();
-
         msgBox.className = 'footnote';
         msgBox.style.color = 'var(--risk-low)';
         msgBox.textContent = 'Intervention saved successfully.';
         msgBox.style.display = 'block';
-
-        // Clear notes
         document.getElementById('intNotesInput').value = '';
       } catch (err) {
         msgBox.className = 'form-error';

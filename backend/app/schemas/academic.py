@@ -2,7 +2,7 @@
 Academic Assessment, Attendance, Subject Breakdown, and Trend Schemas.
 """
 
-from typing import List, Dict, Optional, Union
+from typing import Any, List, Dict, Union
 from pydantic import BaseModel, ConfigDict, field_validator
 
 
@@ -25,7 +25,7 @@ class TrendResponse(BaseModel):
     months: List[str]
     attendance: List[int]
     quiz_scores: List[int]
-    past_sgpa: List[Dict[str, Any]] if False else List[dict]
+    past_sgpa: List[Dict[str, Any]]
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -72,6 +72,14 @@ class AssignmentCreate(BaseModel):
     title: str
     status: str  # "Submitted on time", "Submitted late", "Defaulter (Missing)"
     score: Union[float, str, int]
+
+    @field_validator("status")
+    @classmethod
+    def check_status(cls, v: str) -> str:
+        allowed = ["Submitted on time", "Submitted late", "Defaulter (Missing)"]
+        if v not in allowed:
+            raise ValueError(f"Invalid assignment status. Allowed: {allowed}")
+        return v
 
     @field_validator("score")
     @classmethod

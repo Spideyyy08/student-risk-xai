@@ -3,23 +3,21 @@ Student Roster and Detailed Profile Endpoints.
 Implements pagination, cohort filtering, multi-field searching, and role access control.
 """
 
-from typing import Annotated, Optional, List
+from typing import Annotated, Optional
 import math
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func, desc, asc
+from sqlalchemy import select, func
 
 from app.db.session import get_db
 from app.core.deps import get_current_user, require_roles, require_self_or_staff
-from app.core.roles import UserRole, STAFF_ROLES
-from app.core.exceptions import AppException
+from app.core.roles import STAFF_ROLES
 from app.schemas.student import StudentOut, StudentListResponse, PastSGPAItem
 from app.models.user import User
 from app.models.student import Student
 from app.models.semester import Semester
 from app.models.semester_result import SemesterResult
 from app.models.prediction import Prediction
-from app.services.feature_service import compute_features_for_student_semester
 from app.services.prediction_service import score_and_store_prediction
 from ml_pipeline.src.feature_engineering import compute_key_factor
 
@@ -31,20 +29,21 @@ def build_student_out(
     student: Student,
     semester_code: str = "sem5",
     sem_label: Optional[str] = None,
+    pred: Optional[Prediction] = None,
 ) -> StudentOut:
     """Format single student into exact frozen contract representation."""
     if not sem_label:
         sem_obj = db.scalar(select(Semester).where(Semester.code == semester_code))
-        sem_label = sem_obj.label if sem_obj else f"Semester 5 (AY 2026-27)"
+        sem_label = sem_obj.label if sem_obj else "Semester 5 (AY 2026-27)"
 
-    pred = db.scalar(
-        select(Prediction)
-        .where(
-            Prediction.student_id == student.id,
-            Prediction.semester_code == semester_code,
-            Prediction.is_latest == True,
+    if pred is None:
+        pred = db.scalar(
+            select(Prediction).where(
+                Prediction.student_id == student.id,
+                Prediction.semester_code == semester_code,
+                Prediction.is_latest == True,
+            )
         )
-    )
 
     if not pred:
         pred = score_and_store_prediction(db, student.id, semester_code=semester_code)
@@ -53,7 +52,6 @@ def build_student_out(
     probs = {"low": pred.p_low, "medium": pred.p_medium, "high": pred.p_high}
     updated_str = pred.created_at.strftime("%Y-%m-%d")
 
-    # Past SGPAs
     results = db.scalars(
         select(SemesterResult).where(SemesterResult.student_id == student.id)
     ).all()
@@ -65,7 +63,10 @@ def build_student_out(
             return 0
 
     target_num = sem_num(semester_code)
-    prior_results = [r for r in sorted(results, key=lambda x: sem_num(x.semester_code)) if sem_num(r.semester_code) < target_num]
+    prior_results = [
+        r for r in sorted(results, key=lambda x: sem_num(x.semester_code))
+        if sem_num(r.semester_code) < target_num
+    ]
 
     past_sgpa = []
     for r in prior_results[-2:]:
@@ -115,7 +116,6 @@ def list_students(
     sem_obj = db.scalar(select(Semester).where(Semester.code == semester))
     sem_label = sem_obj.label if sem_obj else "Semester 5 (AY 2026-27)"
 
-    # Base query joined with latest predictions for sorting/filtering
     query = (
         select(Student, Prediction)
         .outerjoin(
@@ -130,9 +130,6 @@ def list_students(
     if division and division.upper() != "ALL":
         query = query.where(Student.division == division.strip())
 
-    if risk and risk.upper() != "ALL":
-        query = query.where(func.upper(Prediction.risk_level) == risk.strip().upper())
-
     if q and q.strip():
         term = f"%{q.strip().lower()}%"
         query = query.where(
@@ -141,11 +138,21 @@ def list_students(
             | (func.lower(Student.student_code).like(term))
         )
 
-    # Determine sorting
-    # Default rule: if risk=HIGH and no sort specified -> p_high desc; else roll asc
+    raw_pairs = db.execute(query).all()
+
+    # Ensure every matched student has a prediction before risk-filtering and sorting
+    all_pairs = []
+    for st, pred in raw_pairs:
+        if pred is None:
+            pred = score_and_store_prediction(db, st.id, semester_code=semester)
+        all_pairs.append((st, pred))
+
+    if risk and risk.upper() != "ALL":
+        target_risk = risk.strip().upper()
+        all_pairs = [(st, p) for st, p in all_pairs if p.risk_level.upper() == target_risk]
+
     effective_sort = sort
     effective_order = order.lower() if order else "asc"
-
     if not effective_sort:
         if risk and risk.upper() == "HIGH":
             effective_sort = "p_high"
@@ -154,30 +161,36 @@ def list_students(
             effective_sort = "roll"
             effective_order = "asc"
 
-    sort_col = Student.roll
-    if effective_sort == "name":
-        sort_col = Student.name
-    elif effective_sort == "risk":
-        sort_col = Prediction.risk_level
-    elif effective_sort == "p_high":
-        sort_col = Prediction.p_high
-    elif effective_sort == "roll":
-        sort_col = Student.roll
+    risk_rank = {"High": 3, "Medium": 2, "Low": 1}
 
-    if effective_order == "desc":
-        query = query.order_by(desc(sort_col))
-    else:
-        query = query.order_by(asc(sort_col))
+    def sort_key(pair):
+        st, pred = pair
+        feats = pred.features or {}
+        if effective_sort == "name":
+            return st.name.lower()
+        if effective_sort == "risk":
+            return risk_rank.get(pred.risk_level, 0)
+        if effective_sort == "p_high":
+            return float(pred.p_high)
+        if effective_sort in ("att", "attendance_pct"):
+            return float(feats.get("attendance_pct", 0.0))
+        if effective_sort in ("quiz", "quiz_avg"):
+            return float(feats.get("quiz_avg", 0.0))
+        if effective_sort == "backlogs":
+            return float(feats.get("backlogs", 0.0))
+        return st.roll
 
-    all_pairs = db.execute(query).all()
+    all_pairs = sorted(all_pairs, key=sort_key, reverse=(effective_order == "desc"))
+
     total = len(all_pairs)
     total_pages = max(1, math.ceil(total / page_size))
     offset = (page - 1) * page_size
     paged_pairs = all_pairs[offset : offset + page_size]
 
-    items = []
-    for st, _ in paged_pairs:
-        items.append(build_student_out(db, st, semester_code=semester, sem_label=sem_label))
+    items = [
+        build_student_out(db, st, semester_code=semester, sem_label=sem_label, pred=pred)
+        for st, pred in paged_pairs
+    ]
 
     return StudentListResponse(
         items=items,
@@ -197,10 +210,6 @@ def get_student_detail(
     db: Session = Depends(get_db),
     semester: Optional[str] = Query("sem5"),
 ):
-    """
-    Retrieve single student profile.
-    Students can only view their own profile; faculty can view any.
-    Accepts student_code (e.g. STU101) or roll (e.g. 221101).
-    """
+    """Retrieve single student profile."""
     student = require_self_or_staff(student_identifier, current_user, db, request)
     return build_student_out(db, student, semester_code=semester)

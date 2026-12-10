@@ -1,8 +1,8 @@
-.venv
-.git
-__pycache__
+.venv/
+ml_service/.venv_ml/
+__pycache__/
 *.pyc
-data/raw
-data/processed
-docs
-.env
+*.pyo
+*.db
+.git/
+.pytest_cache/

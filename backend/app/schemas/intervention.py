@@ -33,12 +33,29 @@ class InterventionCreate(BaseModel):
         return v
 
 
+class InterventionUpdate(BaseModel):
+    status: Optional[str] = None
+    notes: Optional[str] = None
+
+    model_config = ConfigDict(extra="ignore")
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        valid = ["Planned", "In progress", "Completed"]
+        if v not in valid:
+            raise ValueError(f"Invalid intervention status. Allowed: {valid}")
+        return v
+
+
 class InterventionOut(BaseModel):
     id: int
     student_id: str
     student_name: str
     division: str
-    semester: str  # code, e.g. sem5
+    semester: str
     type: str
     date: str
     status: str

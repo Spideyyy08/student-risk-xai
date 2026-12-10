@@ -1,10 +1,8 @@
 """
 Data Ingestion and Bulk CSV/JSON Import Service.
-Validates records, reconciles student identities, creates raw academic records,
-updates historical outcomes, triggers synchronous scoring, and records audit logs.
 """
 
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import List, Dict, Any, Optional
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
@@ -28,17 +26,12 @@ def process_import_batch(
     username: Optional[str] = None,
     client_ip: Optional[str] = "127.0.0.1",
 ) -> Dict[str, Any]:
-    """
-    Ingest batch student performance records.
-    Never fails the whole batch for one bad row.
-    """
     rows_total = len(records)
     rows_ok = 0
     rows_failed = 0
     row_errors = []
     affected_students = set()
 
-    # Subjects for semester
     subjects = db.scalars(select(Subject).where(Subject.semester_code == semester_code)).all()
     if not subjects:
         subjects = db.scalars(select(Subject)).all()
@@ -78,14 +71,12 @@ def process_import_batch(
             if outcome and outcome not in ["Low", "Medium", "High"]:
                 raise ValueError(f"Outcome label '{outcome}' must be Low, Medium, or High.")
 
-            # Student match or create
             student = db.scalar(select(Student).where(Student.roll == roll))
             if not student:
                 name = data.get("name")
                 if not name or not div:
                     raise ValueError(f"Student roll {roll} is not registered. Name and division are required to auto-enroll.")
 
-                # Generate next STU code
                 max_id = db.scalar(select(func.max(Student.id))) or 100
                 student_code = f"STU{100 + max_id + 1}"
                 student = Student(
@@ -100,21 +91,16 @@ def process_import_batch(
 
             affected_students.add(student.id)
 
-            # Ingest raw records across subjects
             for subj in subjects:
-                # 1. Attendance Snapshot
-                att_rec = AttendanceRecord(
+                db.add(AttendanceRecord(
                     student_id=student.id,
                     subject_id=subj.id,
                     record_date=today,
                     attendance_pct=att_val,
                     classes_held=20,
                     classes_attended=int(round(att_val * 0.20)),
-                )
-                db.add(att_rec)
-
-                # 2. Assessment
-                assess_rec = Assessment(
+                ))
+                db.add(Assessment(
                     student_id=student.id,
                     subject_id=subj.id,
                     name="Class Quiz",
@@ -122,21 +108,16 @@ def process_import_batch(
                     score=quiz_val,
                     max_score=100.0,
                     assessed_on=today,
-                )
-                db.add(assess_rec)
-
-                # 3. Assignment
-                assign_rec = Assignment(
+                ))
+                db.add(Assignment(
                     student_id=student.id,
                     subject_id=subj.id,
                     title="Assignment Import",
                     status="Submitted on time" if assign_val >= 75.0 else ("Submitted late" if assign_val >= 50.0 else "Defaulter (Missing)"),
                     score=round(assign_val / 10.0, 1),
                     submitted_on=today,
-                )
-                db.add(assign_rec)
+                ))
 
-            # 4. Previous semester result backlogs and optional outcome_label
             prev_sem_code = "sem4" if semester_code == "sem5" else "sem3"
             prev_result = db.scalar(
                 select(SemesterResult).where(
@@ -164,14 +145,12 @@ def process_import_batch(
 
     db.commit()
 
-    # Recompute predictions for all affected students
     for st_id in affected_students:
         try:
             score_and_store_prediction(db, st_id, semester_code=semester_code)
-        except Exception:
-            pass
+        except Exception as err:
+            row_errors.append({"row": 0, "message": f"Scoring skipped for student_id={st_id}: {err}"})
 
-    # Record ImportBatch log
     import_batch = ImportBatch(
         user_id=user_id,
         filename=f"bulk_import_{today.isoformat()}.json",
@@ -181,17 +160,16 @@ def process_import_batch(
         errors=row_errors,
     )
     db.add(import_batch)
+    db.flush()
 
-    # Record AuditLog
-    audit = AuditLog(
+    db.add(AuditLog(
         user_id=user_id,
         username=username or "system",
         action="IMPORT",
         entity="IMPORT_BATCH",
-        entity_id=str(import_batch.id or ""),
+        entity_id=str(import_batch.id),
         ip=client_ip,
-    )
-    db.add(audit)
+    ))
     db.commit()
 
     return {

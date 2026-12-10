@@ -10,6 +10,7 @@ from sqlalchemy import text
 from app.db.session import get_db
 from app.core.config import settings
 from app.services.model_registry import model_bundle
+from app.services.ml_client import check_ml_service_health
 
 from app.api.v1.endpoints import (
     auth,
@@ -21,6 +22,7 @@ from app.api.v1.endpoints import (
     assignments,
     imports,
     predictions,
+    predict,
     explanations,
     analytics,
     recommendations,
@@ -30,7 +32,7 @@ from app.api.v1.endpoints import (
 
 api_router = APIRouter()
 
-# Health check (public, no auth)
+
 @api_router.get("/health", tags=["Health"])
 def health_check(db: Session = Depends(get_db)):
     """API health status and dependency checks."""
@@ -40,13 +42,17 @@ def health_check(db: Session = Depends(get_db)):
     except Exception:
         db_status = "error"
 
+    ml_svc = check_ml_service_health()
+
     return {
         "status": "healthy" if (db_status == "ok" and model_bundle.is_loaded) else "degraded",
         "app": settings.APP_NAME,
         "model_loaded": model_bundle.is_loaded,
         "model_version": model_bundle.version if model_bundle.is_loaded else None,
         "db": db_status,
+        "ml_service": ml_svc,
     }
+
 
 # Mount subrouters
 api_router.include_router(auth.router)
@@ -58,6 +64,7 @@ api_router.include_router(assessments.router)
 api_router.include_router(assignments.router)
 api_router.include_router(imports.router)
 api_router.include_router(predictions.router)
+api_router.include_router(predict.router)
 api_router.include_router(explanations.router)
 api_router.include_router(analytics.router)
 api_router.include_router(recommendations.router)

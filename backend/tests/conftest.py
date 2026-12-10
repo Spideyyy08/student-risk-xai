@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.pipeline import Pipeline
@@ -43,9 +44,13 @@ from app.models.intervention import Intervention
 from app.services.model_registry import model_bundle
 from ml_pipeline.config import FEATURES, CLASS_TO_IDX
 
-# SQLite In-Memory Database for testing
+# SQLite In-Memory Database shared across TestClient worker threads via StaticPool
 SQLALCHEMY_DATABASE_URL = "sqlite:///:memory:"
-test_engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+test_engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    connect_args={"check_same_thread": False},
+    poolclass=StaticPool,
+)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
 
 
@@ -57,7 +62,6 @@ def setup_test_model():
     X_mat = rng.uniform(20.0, 95.0, size=(n, len(FEATURES)))
     X_df = pd.DataFrame(X_mat, columns=FEATURES)
 
-    # Deterministic balanced 3-class target: 0=Low, 1=Medium, 2=High
     y_int = rng.choice([0, 1, 2], size=n, p=[0.4, 0.3, 0.3])
 
     test_pipe = Pipeline([
@@ -66,7 +70,6 @@ def setup_test_model():
     ])
     test_pipe.fit(X_df, y_int)
 
-    # Set up global model_bundle for test session
     model_bundle.pipeline = test_pipe
     model_bundle.classifier = test_pipe.named_steps["classifier"]
     model_bundle.explainer = shap.TreeExplainer(model_bundle.classifier)
@@ -84,7 +87,6 @@ def db_session():
     Base.metadata.create_all(bind=test_engine)
     session = TestingSessionLocal()
 
-    # Seed core test data
     sem4 = Semester(code="sem4", label="Semester 4 (AY 2025-26)", academic_year="2025-26", is_current=False)
     sem5 = Semester(code="sem5", label="Semester 5 (AY 2026-27)", academic_year="2026-27", is_current=True)
     session.add_all([sem4, sem5])
@@ -95,13 +97,11 @@ def db_session():
     session.add_all([s_dsa, s_dbms])
     session.flush()
 
-    # Test students
     st1 = Student(student_code="STU101", roll="221101", name="Aditya Kulkarni", division="SEDA-A", is_active=True)
     st2 = Student(student_code="STU102", roll="221102", name="Neha Joshi", division="SEDA-A", is_active=True)
     session.add_all([st1, st2])
     session.flush()
 
-    # Academic records for STU101
     sr3 = SemesterResult(student_id=st1.id, semester_code="sem3", sgpa=6.12, backlogs_count=0)
     sr4 = SemesterResult(student_id=st1.id, semester_code="sem4", sgpa=5.84, backlogs_count=2, outcome_label="High")
     session.add_all([sr3, sr4])
@@ -114,7 +114,6 @@ def db_session():
     as1 = Assignment(student_id=st1.id, subject_id=s_dsa.id, title="As1", status="Submitted late", score=5.0, submitted_on=date(2026, 10, 1))
     session.add_all([att1, att2, q1, mid1, lab1, as1])
 
-    # Users
     u_admin = User(username="admin", password_hash=hash_password("admin123"), full_name="Admin", role="ADMIN", is_active=True)
     u_teacher = User(username="teacher", password_hash=hash_password("vit2026"), full_name="Teacher", role="TEACHER", is_active=True)
     u_student = User(username="student", password_hash=hash_password("student123"), full_name="Aditya", role="STUDENT", student_id=st1.id, is_active=True)

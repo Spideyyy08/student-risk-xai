@@ -1,5 +1,5 @@
 /**
- * Students Directory Page Controller
+ * Students Directory Page Controller (Live Backend Pagination & Sorting)
  */
 (function() {
   'use strict';
@@ -8,7 +8,6 @@
   const pageSize = 10;
   let currentSort = { field: 'roll', direction: 'asc' };
 
-  // Parse URL query params
   const urlParams = new URLSearchParams(window.location.search);
   const initialRisk = urlParams.get('risk') || 'ALL';
   const initialDiv = urlParams.get('division') || 'ALL';
@@ -17,68 +16,34 @@
     const q = document.getElementById('searchInput').value.trim();
     const division = document.getElementById('divisionSelect').value;
     const risk = document.getElementById('riskSelect').value;
+    const semester = sessionStorage.getItem('academic_semester') || 'sem5';
 
     const tbody = document.getElementById('studentsTableBody');
     tbody.innerHTML = '<tr><td colspan="10" class="state-loading">Loading student records...</td></tr>';
 
     try {
-      // Fetch full matching set to allow custom client sorting and exact pagination
       const data = await window.API.getStudents({
-        q: q,
-        division: division,
-        risk: risk,
-        page: 1
+        q,
+        division,
+        risk,
+        semester,
+        page: currentPage,
+        page_size: pageSize,
+        sort: currentSort.field,
+        order: currentSort.direction
       });
 
-      // Fetch all items without page limit for accurate sorting & pagination
-      let allItems = (window.MockData ? window.MockData.STUDENTS : []).filter(s => {
-        if (division !== 'ALL' && s.division !== division) return false;
-        if (risk !== 'ALL' && s.risk_level.toUpperCase() !== risk.toUpperCase()) return false;
-        if (q) {
-          const match = s.name.toLowerCase().includes(q.toLowerCase()) ||
-                        s.roll.toLowerCase().includes(q.toLowerCase());
-          if (!match) return false;
-        }
-        return true;
-      });
-
-      // Apply sorting
-      allItems.sort((a, b) => {
-        let valA = a[currentSort.field];
-        let valB = b[currentSort.field];
-
-        if (currentSort.field === 'risk') {
-          const riskRank = { 'High': 3, 'Medium': 2, 'Low': 1 };
-          valA = riskRank[a.risk_level] || 0;
-          valB = riskRank[b.risk_level] || 0;
-        } else if (currentSort.field === 'att') {
-          valA = a.attendance_pct;
-          valB = b.attendance_pct;
-        } else if (currentSort.field === 'quiz') {
-          valA = a.quiz_avg;
-          valB = b.quiz_avg;
-        }
-
-        if (valA < valB) return currentSort.direction === 'asc' ? -1 : 1;
-        if (valA > valB) return currentSort.direction === 'asc' ? 1 : -1;
-        return 0;
-      });
-
-      // Pagination slice
-      const total = allItems.length;
-      const totalPages = Math.ceil(total / pageSize) || 1;
-      if (currentPage > totalPages) currentPage = totalPages;
-      if (currentPage < 1) currentPage = 1;
-
+      const items = data.items || [];
+      const total = data.total || 0;
+      const totalPages = data.total_pages || 1;
       const startIndex = (currentPage - 1) * pageSize;
-      const pageItems = allItems.slice(startIndex, startIndex + pageSize);
 
-      renderTableRows(pageItems);
-      renderPagination(total, totalPages, startIndex, pageItems.length);
+      renderTableRows(items);
+      renderPagination(total, totalPages, startIndex, items.length);
       updateSortIndicators();
     } catch (err) {
       console.error('Error loading students:', err);
-      tbody.innerHTML = '<tr><td colspan="10" class="state-error">Failed to load student records.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="10" class="state-error">${window.Utils.escapeHtml(err.message || 'Failed to load student records.')}</td></tr>`;
     }
   }
 
@@ -91,29 +56,24 @@
       return;
     }
 
-    let html = '';
-    students.forEach(st => {
-      html += `
-        <tr>
-          <td class="col-num">${window.Utils.escapeHtml(st.roll)}</td>
-          <td><strong>${window.Utils.escapeHtml(st.name)}</strong></td>
-          <td>${window.Utils.escapeHtml(st.division)}</td>
-          <td>${window.Utils.renderRiskBadge(st.risk_level)}</td>
-          <td class="col-num">${st.attendance_pct}%</td>
-          <td class="col-num">${st.quiz_avg}/100</td>
-          <td class="col-num">${st.assignment_pct}%</td>
-          <td class="col-num">${st.internal_marks}/30</td>
-          <td class="col-num">${st.backlogs}</td>
-          <td>
-            <a href="/pages/student-detail.html?id=${encodeURIComponent(st.id)}" class="btn btn-secondary btn-sm">
-              View Profile
-            </a>
-          </td>
-        </tr>
-      `;
-    });
-
-    tbody.innerHTML = html;
+    tbody.innerHTML = students.map(st => `
+      <tr>
+        <td class="col-num">${window.Utils.escapeHtml(st.roll)}</td>
+        <td><strong>${window.Utils.escapeHtml(st.name)}</strong></td>
+        <td>${window.Utils.escapeHtml(st.division)}</td>
+        <td>${window.Utils.renderRiskBadge(st.risk_level)}</td>
+        <td class="col-num">${st.attendance_pct}%</td>
+        <td class="col-num">${st.quiz_avg}/100</td>
+        <td class="col-num">${st.assignment_pct}%</td>
+        <td class="col-num">${st.internal_marks}/30</td>
+        <td class="col-num">${st.backlogs}</td>
+        <td>
+          <a href="/pages/student-detail.html?id=${encodeURIComponent(st.id)}" class="btn btn-secondary btn-sm">
+            View Profile
+          </a>
+        </td>
+      </tr>
+    `).join('');
   }
 
   function renderPagination(total, totalPages, start, count) {
@@ -158,7 +118,7 @@
     if (targetId) {
       const el = document.getElementById(targetId);
       if (el) {
-        el.textContent = currentSort.direction === 'asc' ? '▲' : '▼';
+        el.textContent = currentSort.direction === 'asc' ? '\u25B2' : '\u25BC';
       }
     }
   }
@@ -169,15 +129,9 @@
     const prevBtn = document.getElementById('btnPrevPage');
     const nextBtn = document.getElementById('btnNextPage');
 
-    // Preset initial dropdown values if specified in URL
-    if (initialRisk !== 'ALL') {
-      document.getElementById('riskSelect').value = initialRisk;
-    }
-    if (initialDiv !== 'ALL') {
-      document.getElementById('divisionSelect').value = initialDiv;
-    }
+    if (initialRisk !== 'ALL') document.getElementById('riskSelect').value = initialRisk;
+    if (initialDiv !== 'ALL') document.getElementById('divisionSelect').value = initialDiv;
 
-    // Initialize ModernSelect dropdowns
     let modDiv = null, modRisk = null, modSub = null;
     if (window.ModernSelect) {
       modDiv = new window.ModernSelect(document.getElementById('divisionSelect'));
@@ -185,7 +139,6 @@
       modSub = new window.ModernSelect(document.getElementById('subjectSelect'));
     }
 
-    // Auto-filter on select change
     ['divisionSelect', 'riskSelect', 'subjectSelect'].forEach(id => {
       document.getElementById(id).addEventListener('change', () => {
         currentPage = 1;
@@ -193,7 +146,6 @@
       });
     });
 
-    // Real-time search with debounce
     document.getElementById('searchInput').addEventListener('input', window.Utils.debounce(() => {
       currentPage = 1;
       loadStudents();
@@ -229,26 +181,36 @@
       loadStudents();
     });
 
-    // Export cohort CSV
     const btnExport = document.getElementById('btnExportStudentsCsv');
     if (btnExport) {
-      btnExport.addEventListener('click', () => {
+      btnExport.addEventListener('click', async () => {
         const sem = sessionStorage.getItem('academic_semester') || 'sem5';
-        const students = window.MockData ? window.MockData.getStudentPool(sem) : [];
-        let csv = 'Roll_No,Student_Name,Division,Semester,Risk_Level,Attendance_Pct,Quiz_Average,Assignment_Pct,Internal_Marks,Backlogs\n';
-        students.forEach(s => {
-          csv += `${s.roll},"${s.name}",${s.division},${s.semester},${s.risk_level},${s.attendance_pct},${s.quiz_avg},${s.assignment_pct},${s.internal_marks},${s.backlogs}\n`;
-        });
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `vit_students_cohort_${sem}.csv`;
-        a.click();
+        const q = document.getElementById('searchInput').value.trim();
+        const division = document.getElementById('divisionSelect').value;
+        const risk = document.getElementById('riskSelect').value;
+        try {
+          const data = await window.API.getStudents({
+            q, division, risk, semester: sem, page: 1, page_size: 200,
+            sort: currentSort.field, order: currentSort.direction
+          });
+          const students = data.items || [];
+          let csv = 'Roll_No,Student_Name,Division,Semester,Risk_Level,Attendance_Pct,Quiz_Average,Assignment_Pct,Internal_Marks,Backlogs\n';
+          students.forEach(s => {
+            csv += `${s.roll},"${s.name}",${s.division},"${s.semester}",${s.risk_level},${s.attendance_pct},${s.quiz_avg},${s.assignment_pct},${s.internal_marks},${s.backlogs}\n`;
+          });
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `vit_students_cohort_${sem}.csv`;
+          a.click();
+          URL.revokeObjectURL(url);
+        } catch (err) {
+          alert(err.message || 'Failed to export CSV.');
+        }
       });
     }
 
-    // Column sorting clicks
     document.querySelectorAll('#studentsTable th.sortable').forEach(th => {
       th.addEventListener('click', () => {
         const field = th.dataset.sort;
@@ -258,8 +220,14 @@
           currentSort.field = field;
           currentSort.direction = 'asc';
         }
+        currentPage = 1;
         loadStudents();
       });
+    });
+
+    window.addEventListener('academicSemesterChanged', () => {
+      currentPage = 1;
+      loadStudents();
     });
   }
 

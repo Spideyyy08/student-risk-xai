@@ -22,11 +22,7 @@ def simulate_academic_risk(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Session = Depends(get_db),
 ):
-    """
-    Run what-if counterfactual prediction with parameter overrides.
-    Zero persistent database modifications.
-    """
-    # Permission check: student can simulate only themselves
+    """Run what-if counterfactual prediction with zero persistent database modifications."""
     require_self_or_staff(payload.student_id, current_user, db, request)
 
     overrides_dict = payload.overrides.model_dump(exclude_unset=True)
@@ -34,6 +30,6 @@ def simulate_academic_risk(
         db=db,
         student_identifier=payload.student_id,
         overrides=overrides_dict,
-        semester_code="sem5",
+        semester_code=payload.semester or "sem5",
     )
     return WhatIfResponse(**res)

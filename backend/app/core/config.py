@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     DEFAULT_SEMESTER: str = "sem5"
     HIGH_RISK_THRESHOLD: float = 0.40
 
+    # External ML Microservice (scikit-learn==1.8.0 Logistic Regression v2)
+    ML_SERVICE_URL: str = "http://127.0.0.1:8001"
+    ML_SERVICE_TIMEOUT_SECONDS: float = 5.0
+
     model_config = SettingsConfigDict(
         env_file=str(PROJECT_ROOT / ".env"),
         env_file_encoding="utf-8",

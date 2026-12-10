@@ -5,7 +5,7 @@ What-If Academic Simulator Schemas.
 from typing import Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, field_validator
 from app.schemas.prediction import Factor
-from ml_pipeline.config import FEATURE_RANGES, SIMULATOR_OVERRIDABLE_FEATURES
+from ml_pipeline.config import FEATURE_RANGES
 
 
 class SimulatorOverrides(BaseModel):
@@ -34,6 +34,7 @@ class SimulatorOverrides(BaseModel):
 class WhatIfRequest(BaseModel):
     student_id: str
     overrides: SimulatorOverrides
+    semester: Optional[str] = "sem5"
 
     model_config = ConfigDict(extra="ignore")
 

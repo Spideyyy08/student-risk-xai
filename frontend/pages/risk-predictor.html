@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Risk Predictor (v2) — VIT Academic Risk</title>
+  <meta name="description" content="Direct academic risk prediction using the 19-feature pre-trained Logistic Regression model." />
+  <link rel="stylesheet" href="/assets/css/base.css" />
+  <link rel="stylesheet" href="/assets/css/layout.css" />
+  <link rel="stylesheet" href="/assets/css/components.css" />
+  <style>
+    .preset-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .preset-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .feature-section-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      margin: 18px 0 12px 0;
+    }
+    .feature-section-title:first-child {
+      margin-top: 0;
+    }
+    .form-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 768px) {
+      .form-grid-3, .form-grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+    .result-hero {
+      text-align: center;
+      padding: 18px 14px;
+      background-color: #FAFAFA;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 18px;
+    }
+    .result-confidence {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-top: 8px;
+    }
+    .service-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: #F1F4F8;
+      color: var(--text-muted);
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #9CA3AF;
+    }
+    .status-dot.ok { background-color: var(--risk-low); }
+    .status-dot.err { background-color: var(--risk-high); }
+    .batch-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .batch-stat {
+      padding: 12px;
+      background: #FAFAFA;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      text-align: center;
+    }
+    .batch-stat-val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .batch-stat-lbl {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    @media (max-width: 640px) {
+      .batch-summary-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  </style>
+</head>
+<body data-page-title="Academic Risk Predictor (v2)">
+
+  <!-- Status & Presets Bar -->
+  <section class="card" aria-label="ML Model Controls">
+    <div class="card-body preset-bar" style="padding: 14px 18px;">
+      <div class="service-status-pill" id="mlServiceStatusPill">
+        <span class="status-dot" id="mlServiceDot"></span>
+        <span id="mlServiceStatusText">Checking ML model service...</span>
+      </div>
+      <div class="preset-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btnPresetHigh">Load High Risk Sample</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnPresetMedium">Load Medium Risk Sample</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnPresetLow">Load Low Risk Sample</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tabs -->
+  <nav class="tabs-nav" role="tablist" aria-label="Predictor Modes">
+    <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tabSinglePredict" id="tabBtnSingle">Single Student Prediction</button>
+    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tabBatchPredict" id="tabBtnBatch">Batch CSV Prediction</button>
+  </nav>
+
+  <!-- TAB 1: Single Prediction -->
+  <div class="tab-panel active" id="tabSinglePredict" role="tabpanel" aria-labelledby="tabBtnSingle">
+    <div class="grid-7-5">
+      <!-- Left: 19-Feature Input Form -->
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Student Academic &amp; LMS Metrics (19 Features)</h2>
+            <div class="card-subtitle">Executed through pre-trained Logistic Regression + StandardScaler pipeline</div>
+          </div>
+        </div>
+        <div class="card-body">
+          <form id="predictV2Form">
+            <div class="feature-section-title">Course Load &amp; Attendance</div>
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="f_course_load" class="form-label">Course Load (1–20)</label>
+                <input type="number" step="1" min="1" max="20" id="f_course_load" name="course_load" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_attendance_rate" class="form-label">Attendance Rate (0–1)</label>
+                <input type="number" step="0.0001" min="0" max="1" id="f_attendance_rate" name="attendance_rate" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_attendance_trend" class="form-label">Attendance Trend (-1–1)</label>
+                <input type="number" step="0.0001" min="-1" max="1" id="f_attendance_trend" name="attendance_trend" class="form-control" required />
+              </div>
+            </div>
+
+            <div class="feature-section-title">Tests &amp; Quizzes</div>
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="f_test_average" class="form-label">Test Average (0–100)</label>
+                <input type="number" step="0.01" min="0" max="100" id="f_test_average" name="test_average" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_recent_test_average" class="form-label">Recent Test Avg (0–100)</label>
+                <input type="number" step="0.01" min="0" max="100" id="f_recent_test_average" name="recent_test_average" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_test_score_trend" class="form-label">Test Score Trend</label>
+                <input type="number" step="0.01" min="-100" max="100" id="f_test_score_trend" name="test_score_trend" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_quiz_average" class="form-label">Quiz Average (0–100)</label>
+                <input type="number" step="0.01" min="0" max="100" id="f_quiz_average" name="quiz_average" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_recent_quiz_average" class="form-label">Recent Quiz Avg (0–100)</label>
+                <input type="number" step="0.01" min="0" max="100" id="f_recent_quiz_average" name="recent_quiz_average" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_quiz_score_trend" class="form-label">Quiz Score Trend</label>
+                <input type="number" step="0.01" min="-100" max="100" id="f_quiz_score_trend" name="quiz_score_trend" class="form-control" required />
+              </div>
+            </div>
+
+            <div class="feature-section-title">Practicals &amp; Assignments</div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="f_practical_average" class="form-label">Practical Average (0–100)</label>
+                <input type="number" step="0.01" min="0" max="100" id="f_practical_average" name="practical_average" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_assignment_completion_rate" class="form-label">Assignment Completion (0–1)</label>
+                <input type="number" step="0.0001" min="0" max="1" id="f_assignment_completion_rate" name="assignment_completion_rate" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_recent_submission_rate" class="form-label">Recent Submission Rate (0–1)</label>
+                <input type="number" step="0.0001" min="0" max="1" id="f_recent_submission_rate" name="recent_submission_rate" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_submission_trend" class="form-label">Submission Trend (-1–1)</label>
+                <input type="number" step="0.0001" min="-1" max="1" id="f_submission_trend" name="submission_trend" class="form-control" required />
+              </div>
+            </div>
+
+            <div class="feature-section-title">LMS Engagement</div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="f_lms_logins_past_30_days" class="form-label">LMS Logins (Past 30 Days)</label>
+                <input type="number" step="1" min="0" max="1000" id="f_lms_logins_past_30_days" name="lms_logins_past_30_days" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_avg_session_duration_minutes" class="form-label">Avg Session Duration (min)</label>
+                <input type="number" step="0.1" min="0" max="1440" id="f_avg_session_duration_minutes" name="avg_session_duration_minutes" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_forum_participation_count" class="form-label">Forum Participation Count</label>
+                <input type="number" step="1" min="0" max="1000" id="f_forum_participation_count" name="forum_participation_count" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_video_completion_rate" class="form-label">Video Completion Rate (0–1)</label>
+                <input type="number" step="0.0001" min="0" max="1" id="f_video_completion_rate" name="video_completion_rate" class="form-control" required />
+              </div>
+            </div>
+
+            <div class="feature-section-title">Overall Academic Trajectory</div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="f_recent_academic_average" class="form-label">Recent Academic Avg (0–100)</label>
+                <input type="number" step="0.01" min="0" max="100" id="f_recent_academic_average" name="recent_academic_average" class="form-control" required />
+              </div>
+              <div class="form-group">
+                <label for="f_overall_performance_trend" class="form-label">Overall Performance Trend</label>
+                <input type="number" step="0.01" min="-100" max="100" id="f_overall_performance_trend" name="overall_performance_trend" class="form-control" required />
+              </div>
+            </div>
+
+            <!-- Staff-only DB Save Option -->
+            <div id="saveToDbSection" style="margin-top: 16px; padding: 12px; background: #F8F9FA; border: 1px solid var(--border); border-radius: var(--radius); display: none;">
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer;">
+                <input type="checkbox" id="chkSaveToDb" />
+                Save this prediction to an enrolled student's database record
+              </label>
+              <div id="saveStudentSelectWrap" style="margin-top: 10px; display: none;">
+                <label for="targetStudentSelect" class="form-label">Target Student</label>
+                <select id="targetStudentSelect" class="form-select">
+                  <option value="">Select student...</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="predictError" class="state-error" style="display: none; margin-top: 14px; text-align: left; padding: 10px 14px;"></div>
+
+            <div style="margin-top: 18px; display: flex; gap: 10px; align-items: center;">
+              <button type="submit" class="btn btn-primary" id="btnRunPredict">Run Risk Prediction</button>
+              <span class="recalculating-indicator" id="predictLoading">Running ML inference...</span>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Right: Prediction Output & Visualization -->
+      <div>
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Prediction Result</h2>
+              <div class="card-subtitle" id="resultModelSubtitle">Submit features to generate prediction</div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="resultEmptyState" class="state-empty">
+              Fill in the 19 student metrics or choose a sample preset, then click <strong>Run Risk Prediction</strong>.
+            </div>
+
+            <div id="resultContent" style="display: none;">
+              <div class="result-hero">
+                <div class="text-muted" style="font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em;">Predicted Risk Category</div>
+                <div id="resultBadgeWrap" style="margin-top: 8px;"></div>
+                <div class="result-confidence" id="resultConfidence">-</div>
+                <div class="text-muted" id="resultSavedNote" style="font-size: 12px; margin-top: 6px; display: none; color: var(--risk-low);"></div>
+              </div>
+
+              <div class="probability-group" style="margin-bottom: 20px;">
+                <div class="prob-row">
+                  <span class="prob-label">Low</span>
+                  <div class="prob-bar-track"><div class="prob-bar-fill prob-bar-low" id="barLowRisk" style="width: 0%;"></div></div>
+                  <span class="prob-val" id="valLowRisk">0%</span>
+                </div>
+                <div class="prob-row">
+                  <span class="prob-label">Medium</span>
+                  <div class="prob-bar-track"><div class="prob-bar-fill prob-bar-medium" id="barMedRisk" style="width: 0%;"></div></div>
+                  <span class="prob-val" id="valMedRisk">0%</span>
+                </div>
+                <div class="prob-row">
+                  <span class="prob-label">High</span>
+                  <div class="prob-bar-track"><div class="prob-bar-fill prob-bar-high" id="barHighRisk" style="width: 0%;"></div></div>
+                  <span class="prob-val" id="valHighRisk">0%</span>
+                </div>
+              </div>
+
+              <div style="position: relative; height: 210px;">
+                <canvas id="riskProbChart" aria-label="Risk probability distribution chart"></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: Batch CSV Prediction -->
+  <div class="tab-panel" id="tabBatchPredict" role="tabpanel" aria-labelledby="tabBtnBatch">
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Batch CSV Risk Scoring (v2 Model)</h2>
+          <div class="card-subtitle">Upload a CSV matching the 19-feature schema (e.g., student_academic_risk_dataset_v2.csv)</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnDownloadV2Template">Download CSV Template</button>
+      </div>
+      <div class="card-body">
+        <div class="dropzone-box" id="batchDropZone">
+          <div style="font-weight: 600; color: var(--ink); margin-bottom: 4px;">Drop your v2 CSV file here or click Browse</div>
+          <div class="text-muted" style="font-size: 12px; margin-bottom: 12px;">Supports files with or without student_id / risk_level columns</div>
+          <input type="file" id="batchCsvInput" accept=".csv" style="display: none;" />
+          <button type="button" class="btn btn-secondary btn-sm" id="btnBrowseBatchCsv">Browse CSV</button>
+        </div>
+
+        <div id="batchFileStatus" class="footnote" style="display: none;"></div>
+        <div id="batchError" class="state-error" style="display: none; margin-top: 12px; text-align: left; padding: 10px 14px;"></div>
+
+        <div id="batchActionRow" style="margin-top: 14px; display: none; justify-content: flex-end; gap: 10px;">
+          <button type="button" class="btn btn-primary" id="btnRunBatchPredict">Run Batch Prediction</button>
+        </div>
+
+        <div id="batchResultsSection" style="margin-top: 22px; display: none;">
+          <div class="batch-summary-grid">
+            <div class="batch-stat"><div class="batch-stat-val" id="bTotal">0</div><div class="batch-stat-lbl">Total Scored</div></div>
+            <div class="batch-stat"><div class="batch-stat-val" style="color: var(--risk-high);" id="bHigh">0</div><div class="batch-stat-lbl">High Risk</div></div>
+            <div class="batch-stat"><div class="batch-stat-val" style="color: var(--risk-medium);" id="bMed">0</div><div class="batch-stat-lbl">Medium Risk</div></div>
+            <div class="batch-stat"><div class="batch-stat-val" style="color: var(--risk-low);" id="bLow">0</div><div class="batch-stat-lbl">Low Risk</div></div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span class="text-muted" id="batchAccuracyNote">Showing first 50 rows</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnExportBatchResults">Export Results CSV</button>
+          </div>
+
+          <div class="table-container">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th># / Student ID</th>
+                  <th>Predicted Risk</th>
+                  <th class="text-right">Confidence</th>
+                  <th class="text-right">P(High)</th>
+                  <th class="text-right">P(Medium)</th>
+                  <th class="text-right">P(Low)</th>
+                  <th>Actual Label (if in CSV)</th>
+                </tr>
+              </thead>
+              <tbody id="batchResultsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/assets/vendor/chart.umd.js"></script>
+  <script src="/assets/js/config.js"></script>
+  <script src="/assets/js/utils.js"></script>
+  <script src="/assets/js/mock-data.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/auth.js"></script>
+  <script src="/assets/js/layout.js"></script>
+  <script src="/assets/js/risk-predictor.js"></script>
+</body>
+</html>

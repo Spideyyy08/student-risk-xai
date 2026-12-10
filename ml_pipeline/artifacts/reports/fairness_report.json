@@ -1,0 +1,36 @@
+{
+  "by_division": {
+    "SEDA-A": {
+      "total_students": 289,
+      "accuracy": 0.7716,
+      "high_class_recall": 0.8133,
+      "high_class_count": 75
+    },
+    "SEDA-B": {
+      "total_students": 311,
+      "accuracy": 0.7395,
+      "high_class_recall": 0.7403,
+      "high_class_count": 77
+    }
+  },
+  "by_gender": {
+    "F": {
+      "total_students": 237,
+      "accuracy": 0.7722,
+      "high_class_recall": 0.8033,
+      "high_class_count": 61
+    },
+    "M": {
+      "total_students": 350,
+      "accuracy": 0.74,
+      "high_class_recall": 0.7471,
+      "high_class_count": 87
+    },
+    "O": {
+      "total_students": 13,
+      "accuracy": 0.8462,
+      "high_class_recall": 1.0,
+      "high_class_count": 4
+    }
+  }
+}

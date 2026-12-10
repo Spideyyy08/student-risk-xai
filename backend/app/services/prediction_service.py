@@ -4,18 +4,15 @@ Coordinates feature extraction, inference, SHAP explanations, and persistent sto
 """
 
 from datetime import datetime, timezone
-from typing import Dict, Any, Tuple
-import numpy as np
 import pandas as pd
 from fastapi import status
-from sqlalchemy import select, update
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppException
 from app.services.model_registry import model_bundle
 from app.services.feature_service import compute_features_for_student_semester
 from app.models.prediction import Prediction
-from app.models.student import Student
 from ml_pipeline.src.predict import predict_single_student
 from ml_pipeline.src.explain_shap import explain_instance
 from ml_pipeline.config import FEATURES
@@ -26,10 +23,7 @@ def score_and_store_prediction(
     student_id: int,
     semester_code: str = "sem5",
 ) -> Prediction:
-    """
-    Score student, persist prediction, and update latest pointer.
-    Synchronously recomputes personalized recommendations.
-    """
+    """Score student, persist prediction, invalidate simulator cache, and update recommendations."""
     if not model_bundle.is_loaded:
         loaded = model_bundle.load()
         if not loaded:
@@ -38,13 +32,12 @@ def score_and_store_prediction(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-    # 1. Compute features
-    features = compute_features_for_student_semester(db, student_id, semester_code)
+    from app.services.simulation_service import invalidate_baseline_cache
+    invalidate_baseline_cache(student_id, semester_code)
 
-    # 2. Score via pipeline
+    features = compute_features_for_student_semester(db, student_id, semester_code)
     risk_level, norm_probs, low_conf = predict_single_student(model_bundle.pipeline, features)
 
-    # 3. SHAP explanation
     preprocessor = model_bundle.pipeline.named_steps["preprocessor"]
     row_df = pd.DataFrame([{f: float(features[f]) for f in FEATURES}])
     preprocessed_row = preprocessor.transform(row_df)
@@ -54,10 +47,9 @@ def score_and_store_prediction(
         preprocessed_row=preprocessed_row,
         raw_feature_dict=features,
         top_n=6,
-        class_idx=2,  # Class 2 is High Risk
+        class_idx=2,
     )
 
-    # 4. Mark older predictions as not latest
     db.execute(
         update(Prediction)
         .where(
@@ -68,7 +60,6 @@ def score_and_store_prediction(
         .values(is_latest=False)
     )
 
-    # 5. Insert new latest prediction
     pred_record = Prediction(
         student_id=student_id,
         semester_code=semester_code,
@@ -87,7 +78,6 @@ def score_and_store_prediction(
     db.add(pred_record)
     db.flush()
 
-    # 6. Recompute recommendations synchronously
     from app.services.recommendation_service import generate_and_store_recommendations
     generate_and_store_recommendations(
         db=db,

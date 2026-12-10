@@ -3,13 +3,13 @@ Analytics and Trend Visualization Service.
 Generates 6-month longitudinal trends, past SGPA histories, and subject breakdown statuses.
 """
 
+from datetime import datetime
 from typing import Dict, Any, List
 from collections import defaultdict
 import numpy as np
 from sqlalchemy import select, desc
 from sqlalchemy.orm import Session
 
-from app.models.student import Student
 from app.models.subject import Subject
 from app.models.attendance import AttendanceRecord
 from app.models.assessment import Assessment
@@ -29,19 +29,17 @@ def get_student_subject_breakdown(
 
     breakdown = []
     for s in subjects:
-        # Latest attendance
         latest_att = db.scalars(
             select(AttendanceRecord.attendance_pct)
             .where(
                 AttendanceRecord.student_id == student_id,
                 AttendanceRecord.subject_id == s.id,
             )
-            .order_by(desc(AttendanceRecord.record_date))
+            .order_by(desc(AttendanceRecord.record_date), desc(AttendanceRecord.id))
             .limit(1)
         ).first()
         att_val = int(round(float(latest_att))) if latest_att is not None else 75
 
-        # Quizzes
         quizzes = db.scalars(
             select(Assessment).where(
                 Assessment.student_id == student_id,
@@ -52,17 +50,17 @@ def get_student_subject_breakdown(
         q_pcts = [(q.score / q.max_score) * 100.0 for q in quizzes if q.max_score > 0]
         quiz_val = int(round(sum(q_pcts) / len(q_pcts))) if q_pcts else 65
 
-        # Mid-sem
         midsem = db.scalars(
-            select(Assessment).where(
+            select(Assessment)
+            .where(
                 Assessment.student_id == student_id,
                 Assessment.subject_id == s.id,
                 Assessment.kind == "MIDSEM",
             )
+            .order_by(desc(Assessment.assessed_on), desc(Assessment.id))
         ).first()
         internal_val = int(round((midsem.score / midsem.max_score) * 30.0)) if (midsem and midsem.max_score > 0) else 18
 
-        # Assignments
         assigns = db.scalars(
             select(Assignment).where(
                 Assignment.student_id == student_id,
@@ -79,8 +77,6 @@ def get_student_subject_breakdown(
         else:
             assign_val = 70
 
-        # Status determination:
-        # Critical if att<60 or quiz<50 or internal<14; Attention if att<75 or quiz<65 or internal<18; else Satisfactory
         if att_val < 60 or quiz_val < 50 or internal_val < 14:
             stat = "Critical"
         elif att_val < 75 or quiz_val < 65 or internal_val < 18:
@@ -109,68 +105,55 @@ def get_student_trends(
     student_id: int,
     semester_code: str = "sem5",
 ) -> Dict[str, Any]:
-    """Generate 6-month timeline data and past 2 semester SGPAs."""
+    """Generate chronological 6-month timeline data and past 2 semester SGPAs."""
     subjects = db.scalars(select(Subject).where(Subject.semester_code == semester_code)).all()
     subject_ids = [s.id for s in subjects]
 
-    # Attendance snapshots by month
-    att_records = db.scalars(
-        select(AttendanceRecord)
-        .where(
-            AttendanceRecord.student_id == student_id,
-            AttendanceRecord.subject_id.in_(subject_ids) if subject_ids else True,
-        )
-        .order_by(AttendanceRecord.record_date)
-    ).all()
+    att_q = select(AttendanceRecord).where(AttendanceRecord.student_id == student_id).order_by(AttendanceRecord.record_date)
+    if subject_ids:
+        att_q = att_q.where(AttendanceRecord.subject_id.in_(subject_ids))
+    att_records = db.scalars(att_q).all()
 
-    att_by_month = defaultdict(list)
-    month_names_order = []
+    att_by_ym = defaultdict(list)
     for r in att_records:
-        m_str = r.record_date.strftime("%b %Y")
-        if m_str not in month_names_order:
-            month_names_order.append(m_str)
-        att_by_month[m_str].append(float(r.attendance_pct))
+        att_by_ym[r.record_date.strftime("%Y-%m")].append(float(r.attendance_pct))
 
-    # Quizzes by month
-    quizzes = db.scalars(
-        select(Assessment)
-        .where(
-            Assessment.student_id == student_id,
-            Assessment.subject_id.in_(subject_ids) if subject_ids else True,
-            Assessment.kind == "QUIZ",
-        )
-        .order_by(Assessment.assessed_on)
-    ).all()
+    quiz_q = select(Assessment).where(
+        Assessment.student_id == student_id,
+        Assessment.kind == "QUIZ",
+    ).order_by(Assessment.assessed_on)
+    if subject_ids:
+        quiz_q = quiz_q.where(Assessment.subject_id.in_(subject_ids))
+    quizzes = db.scalars(quiz_q).all()
 
-    quiz_by_month = defaultdict(list)
+    quiz_by_ym = defaultdict(list)
     for q in quizzes:
-        m_str = q.assessed_on.strftime("%b %Y")
-        if m_str not in month_names_order:
-            month_names_order.append(m_str)
         if q.max_score > 0:
-            quiz_by_month[m_str].append(float((q.score / q.max_score) * 100.0))
+            quiz_by_ym[q.assessed_on.strftime("%Y-%m")].append(float((q.score / q.max_score) * 100.0))
 
-    if semester_code == "sem4":
-        default_months = ["Dec 2025", "Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026"]
+    sorted_ym = sorted(set(att_by_ym.keys()) | set(quiz_by_ym.keys()))[-6:]
+
+    if not sorted_ym:
+        if semester_code == "sem4":
+            months = ["Dec 2025", "Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026"]
+        else:
+            months = ["May 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026"]
+        att_series = [75] * len(months)
+        quiz_series = [65] * len(months)
     else:
-        default_months = ["May 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026"]
+        months = [datetime.strptime(ym, "%Y-%m").strftime("%b %Y") for ym in sorted_ym]
+        last_att = 75
+        last_quiz = 65
+        att_series = []
+        quiz_series = []
+        for ym in sorted_ym:
+            if att_by_ym[ym]:
+                last_att = int(round(np.mean(att_by_ym[ym])))
+            att_series.append(last_att)
+            if quiz_by_ym[ym]:
+                last_quiz = int(round(np.mean(quiz_by_ym[ym])))
+            quiz_series.append(last_quiz)
 
-    months = month_names_order[-6:] if len(month_names_order) >= 6 else default_months
-
-    att_series = []
-    quiz_series = []
-    for m in months:
-        if m in att_by_month and att_by_month[m]:
-            att_series.append(int(round(np.mean(att_by_month[m]))))
-        else:
-            att_series.append(75)
-
-        if m in quiz_by_month and quiz_by_month[m]:
-            quiz_series.append(int(round(np.mean(quiz_by_month[m]))))
-        else:
-            quiz_series.append(65)
-
-    # Past 2 completed semesters
     def sem_num(c: str) -> int:
         try:
             return int(c.lower().replace("sem", ""))
@@ -178,18 +161,16 @@ def get_student_trends(
             return 0
 
     target_num = sem_num(semester_code)
-    results = db.scalars(
-        select(SemesterResult).where(SemesterResult.student_id == student_id)
-    ).all()
-    prior_results = [r for r in sorted(results, key=lambda x: sem_num(x.semester_code)) if sem_num(r.semester_code) < target_num]
+    results = db.scalars(select(SemesterResult).where(SemesterResult.student_id == student_id)).all()
+    prior_results = [
+        r for r in sorted(results, key=lambda x: sem_num(x.semester_code))
+        if sem_num(r.semester_code) < target_num
+    ]
 
-    past_sgpa = []
-    for r in prior_results[-2:]:
-        num = sem_num(r.semester_code)
-        past_sgpa.append({
-            "semester": f"Sem {num}",
-            "sgpa": round(float(r.sgpa), 2),
-        })
+    past_sgpa = [
+        {"semester": f"Sem {sem_num(r.semester_code)}", "sgpa": round(float(r.sgpa), 2)}
+        for r in prior_results[-2:]
+    ]
 
     return {
         "months": months,

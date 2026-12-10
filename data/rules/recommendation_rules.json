@@ -1,1 +1,146 @@
-{}
+[
+  {
+    "id": "RULE_ATT_CRITICAL",
+    "feature": "attendance_pct",
+    "condition_type": "max",
+    "threshold": 65.0,
+    "priority": "High",
+    "subject": "All Subjects",
+    "action": "Attend all upcoming lectures and labs without absence for the next 4 weeks and meet your class advisor",
+    "reason": "Current attendance ({attendance_pct}%) is critically below the 75% institutional requirement."
+  },
+  {
+    "id": "RULE_ATT_BORDERLINE",
+    "feature": "attendance_pct",
+    "condition_type": "range",
+    "min_threshold": 65.0,
+    "max_threshold": 75.0,
+    "priority": "Medium",
+    "subject": "All Subjects",
+    "action": "Maintain at least 85% attendance over the next month to rebuild a safety margin above 75%",
+    "reason": "Attendance ({attendance_pct}%) is borderline and below the 75% target."
+  },
+  {
+    "id": "RULE_BACKLOGS_HIGH",
+    "feature": "backlogs",
+    "condition_type": "min",
+    "threshold": 2.0,
+    "priority": "High",
+    "subject": "Backlog Recovery",
+    "action": "Follow a structured weekly backlog recovery timetable with 6 hours/week dedicated to clearing pending subjects",
+    "reason": "{backlogs} active backlogs significantly increase cumulative semester workload and academic risk."
+  },
+  {
+    "id": "RULE_BACKLOGS_SINGLE",
+    "feature": "backlogs",
+    "condition_type": "range",
+    "min_threshold": 1.0,
+    "max_threshold": 2.0,
+    "priority": "Medium",
+    "subject": "Backlog Recovery",
+    "action": "Schedule weekly faculty doubt-clearing sessions for your standing backlog before end-sem exams",
+    "reason": "{backlogs} standing backlog requires dedicated preparation alongside current semester coursework."
+  },
+  {
+    "id": "RULE_INTERNAL_LOW",
+    "feature": "internal_marks",
+    "condition_type": "max",
+    "threshold": 14.0,
+    "priority": "High",
+    "subject": "Mid-Sem Preparation",
+    "action": "Review mid-semester exam mistakes with subject teachers and solve 2 past question papers per unit",
+    "reason": "Mid-semester internal average ({internal_marks}/30) is below the 14/30 passing threshold."
+  },
+  {
+    "id": "RULE_INTERNAL_MED",
+    "feature": "internal_marks",
+    "condition_type": "range",
+    "min_threshold": 14.0,
+    "max_threshold": 18.0,
+    "priority": "Medium",
+    "subject": "Mid-Sem Preparation",
+    "action": "Focus on high-weightage theory topics and attend remedial tutorial hours",
+    "reason": "Mid-semester internal marks ({internal_marks}/30) leave limited margin before end-semester exams."
+  },
+  {
+    "id": "RULE_PRACTICAL_LOW",
+    "feature": "practical_marks",
+    "condition_type": "max",
+    "threshold": 16.0,
+    "priority": "Medium",
+    "subject": "Laboratory Practicals",
+    "action": "Complete pending lab journal experiments and practice live coding/viva problems during lab hours",
+    "reason": "Practical assessment average ({practical_marks}/30) shows hands-on lab competence needs reinforcement."
+  },
+  {
+    "id": "RULE_ASSIGN_LOW",
+    "feature": "assignment_pct",
+    "condition_type": "max",
+    "threshold": 65.0,
+    "priority": "High",
+    "subject": "Course Assignments",
+    "action": "Submit all overdue assignments within 7 days and track upcoming deadlines using a weekly checklist",
+    "reason": "Assignment completion ({assignment_pct}%) is critically low with missing or late submissions."
+  },
+  {
+    "id": "RULE_ASSIGN_MED",
+    "feature": "assignment_pct",
+    "condition_type": "range",
+    "min_threshold": 65.0,
+    "max_threshold": 80.0,
+    "priority": "Medium",
+    "subject": "Course Assignments",
+    "action": "Submit upcoming lab and theory assignments on time to raise continuous evaluation scores",
+    "reason": "Assignment adherence ({assignment_pct}%) indicates occasional late or incomplete deliverables."
+  },
+  {
+    "id": "RULE_ATT_DECLINING",
+    "feature": "attendance_trend",
+    "condition_type": "max",
+    "threshold": -2.0,
+    "priority": "Medium",
+    "subject": "Attendance Consistency",
+    "action": "Identify reasons for recent lecture absences with your faculty mentor and set weekly attendance check-ins",
+    "reason": "Attendance has been declining by {attendance_trend} percentage points per month."
+  },
+  {
+    "id": "RULE_QUIZ_DECLINING",
+    "feature": "quiz_trend",
+    "condition_type": "max",
+    "threshold": -2.0,
+    "priority": "Medium",
+    "subject": "Continuous Assessment",
+    "action": "Revise recent lecture notes weekly and take short practice quizzes before each unit test",
+    "reason": "Quiz scores show a downward trend of {quiz_trend} points per month."
+  },
+  {
+    "id": "RULE_SGPA_DROP",
+    "feature": "sgpa_delta",
+    "condition_type": "max",
+    "threshold": -0.3,
+    "priority": "Medium",
+    "subject": "Academic Trajectory",
+    "action": "Meet your department mentor to rebalance study hours across core theory and programming subjects",
+    "reason": "Past semester SGPA dropped by {sgpa_delta_abs} points compared to the preceding term."
+  },
+  {
+    "id": "RULE_ENRICH_CODING",
+    "feature": "risk_level",
+    "condition_type": "equals",
+    "value": "Low",
+    "priority": "Low",
+    "subject": "Competitive & Skill Enrichment",
+    "action": "Solve 5 medium/hard algorithmic problems weekly and participate in department coding clubs or hackathons",
+    "reason": "Strong academic standing allows focusing on advanced problem solving and technical portfolio building."
+  },
+  {
+    "id": "RULE_ENRICH_PEER",
+    "feature": "risk_level",
+    "condition_type": "equals",
+    "value": "Low",
+    "priority": "Low",
+    "subject": "Peer Mentoring",
+    "action": "Volunteer as a peer study buddy for DSA or DBMS tutorial groups to reinforce mastery",
+    "reason": "Consistent performance across assessments makes you a strong candidate for collaborative peer learning."
+  }
+]

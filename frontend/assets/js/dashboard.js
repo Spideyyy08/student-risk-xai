@@ -1,7 +1,5 @@
 /**
  * Dynamic Dashboard Controller
- * Supports live division filtering, semester switching, view mode toggles,
- * and personalized student views.
  */
 (function() {
   'use strict';
@@ -15,17 +13,14 @@
     const user = window.Auth ? window.Auth.getUser() : { role: 'TEACHER' };
     const semester = sessionStorage.getItem('academic_semester') || 'sem5';
 
-    // If Student role, render dedicated Student Advisory Dashboard
     if (user.role === 'STUDENT') {
-      renderStudentPortal(user, semester);
+      await renderStudentPortal(user, semester);
       return;
     }
 
-    // Otherwise render Faculty/Admin Dashboard
     document.getElementById('facultyDashboardContainer').style.display = 'block';
     document.getElementById('studentPortalContainer').style.display = 'none';
 
-    // If Admin role, render Admin Special Overview Banner
     const adminBanner = document.getElementById('adminOverviewBanner');
     if (adminBanner) {
       if (user.role === 'ADMIN') {
@@ -33,8 +28,8 @@
         adminBanner.className = 'admin-overview-banner';
         adminBanner.innerHTML = `
           <div>
-            <div class="admin-banner-title">Department Administrative Overview — Computer Engineering</div>
-            <div class="admin-banner-sub">HOD Control View &bull; 2 Divisions Active (SEDA-A: Prof. Sharma &bull; SEDA-B: Prof. Joshi) &bull; Model v2.1</div>
+            <div class="admin-banner-title">Department Administrative Overview &mdash; Computer Engineering</div>
+            <div class="admin-banner-sub">HOD Control View &bull; 2 Divisions Active (SEDA-A &amp; SEDA-B) &bull; Live Cohort Analytics</div>
           </div>
           <div class="admin-banner-actions">
             <button type="button" class="btn-admin-export" id="btnExportDeptReport">
@@ -44,16 +39,13 @@
           </div>
         `;
         const exportBtn = document.getElementById('btnExportDeptReport');
-        if (exportBtn) {
-          exportBtn.addEventListener('click', downloadDeptCsvReport);
-        }
+        if (exportBtn) exportBtn.addEventListener('click', downloadDeptCsvReport);
       } else {
         adminBanner.style.display = 'none';
       }
     }
 
     try {
-      // 1. Fetch Class Summary with dynamic division & semester
       const summary = await window.API.getClassSummary({
         division: currentDivision,
         semester: semester
@@ -63,18 +55,17 @@
       renderSummaryStrip(summary);
       renderCharts(summary);
 
-      // 2. Fetch Students Needing Attention (filtered by active division & semester)
       const highRiskData = await window.API.getStudents({
         risk: 'HIGH',
         division: currentDivision,
         semester: semester,
-        page: 1
+        page: 1,
+        page_size: 8
       });
-      renderAttentionTable(highRiskData.items ? highRiskData.items.slice(0, 8) : []);
+      renderAttentionTable(highRiskData.items || []);
 
-      // 3. Fetch Recent Interventions
-      const interventions = await window.API.getInterventions();
-      let filteredInts = interventions.filter(i => (semester === 'sem4' ? i.semester === 'sem4' : i.semester !== 'sem4'));
+      const interventions = await window.API.getInterventions({ semester });
+      let filteredInts = interventions || [];
       if (currentDivision !== 'ALL') {
         filteredInts = filteredInts.filter(i => i.division === currentDivision);
       }
@@ -110,15 +101,13 @@
   function renderCharts(summary) {
     if (!window.Charts) return;
 
-    // 1. Division Chart
-    let divisionsData = summary.by_division;
+    let divisionsData = summary.by_division || [];
     if (currentDivision !== 'ALL') {
-      divisionsData = summary.by_division.filter(d => d.division === currentDivision);
+      divisionsData = divisionsData.filter(d => d.division === currentDivision);
     }
     window.Charts.renderStackedDivisionChart('divisionStackedCanvas', divisionsData, chartAsPercentage);
 
-    // 2. SHAP Chart
-    let factors = summary.top_factors;
+    let factors = summary.top_factors || [];
     if (shapOnlyDrivers) {
       factors = factors.filter(f => f.direction === 'risk_raising');
     }
@@ -134,24 +123,19 @@
       return;
     }
 
-    let rowsHtml = '';
-    students.forEach(st => {
-      rowsHtml += `
-        <tr>
-          <td><strong>${window.Utils.escapeHtml(st.name)}</strong></td>
-          <td class="col-num">${window.Utils.escapeHtml(st.roll)}</td>
-          <td><span class="div-tag">${window.Utils.escapeHtml(st.division)}</span></td>
-          <td>${window.Utils.renderRiskBadge(st.risk_level)}</td>
-          <td class="col-num" style="${st.attendance_pct < 65 ? 'color: var(--risk-high); font-weight: 700;' : ''}">${st.attendance_pct}%</td>
-          <td><span class="text-muted" style="font-size: 12.5px;">${window.Utils.escapeHtml(st.key_factor || 'Continuous evaluation deficit')}</span></td>
-          <td>
-            <a href="/pages/student-detail.html?id=${encodeURIComponent(st.id)}" class="btn btn-secondary btn-sm">View Profile</a>
-          </td>
-        </tr>
-      `;
-    });
-
-    tbody.innerHTML = rowsHtml;
+    tbody.innerHTML = students.map(st => `
+      <tr>
+        <td><strong>${window.Utils.escapeHtml(st.name)}</strong></td>
+        <td class="col-num">${window.Utils.escapeHtml(st.roll)}</td>
+        <td><span class="div-tag">${window.Utils.escapeHtml(st.division)}</span></td>
+        <td>${window.Utils.renderRiskBadge(st.risk_level)}</td>
+        <td class="col-num" style="${st.attendance_pct < 65 ? 'color: var(--risk-high); font-weight: 700;' : ''}">${st.attendance_pct}%</td>
+        <td><span class="text-muted" style="font-size: 12.5px;">${window.Utils.escapeHtml(st.key_factor || 'Continuous evaluation deficit')}</span></td>
+        <td>
+          <a href="/pages/student-detail.html?id=${encodeURIComponent(st.id)}" class="btn btn-secondary btn-sm">View Profile</a>
+        </td>
+      </tr>
+    `).join('');
   }
 
   function renderInterventionsList(items) {
@@ -163,159 +147,162 @@
       return;
     }
 
-    let itemsHtml = '';
-    items.forEach(item => {
-      itemsHtml += `
-        <li class="intervention-feed-item">
-          <div class="feed-item-top">
-            <span class="feed-student-name">${window.Utils.escapeHtml(item.student_name)}</span>
-            ${window.Utils.renderStatusBadge(item.status)}
-          </div>
-          <div class="feed-item-action">
-            <strong>${window.Utils.escapeHtml(item.type)}:</strong> ${window.Utils.escapeHtml(item.notes)}
-          </div>
-          <div class="feed-item-meta">
-            <span>${window.Utils.formatDate(item.date)}</span>
-            <span>&bull;</span>
-            <span>Div ${window.Utils.escapeHtml(item.division)}</span>
-          </div>
-        </li>
-      `;
-    });
-
-    list.innerHTML = itemsHtml;
+    list.innerHTML = items.map(item => `
+      <li class="intervention-feed-item">
+        <div class="feed-item-top">
+          <span class="feed-student-name">${window.Utils.escapeHtml(item.student_name)}</span>
+          ${window.Utils.renderStatusBadge(item.status)}
+        </div>
+        <div class="feed-item-action">
+          <strong>${window.Utils.escapeHtml(item.type)}:</strong> ${window.Utils.escapeHtml(item.notes)}
+        </div>
+        <div class="feed-item-meta">
+          <span>${window.Utils.formatDate(item.date)}</span>
+          <span>&bull;</span>
+          <span>Div ${window.Utils.escapeHtml(item.division)}</span>
+        </div>
+      </li>
+    `).join('');
   }
 
-  /**
-   * Personalized Student Portal View
-   */
   async function renderStudentPortal(user, semester) {
     document.getElementById('facultyDashboardContainer').style.display = 'none';
     const container = document.getElementById('studentPortalContainer');
     container.style.display = 'block';
+    container.innerHTML = '<div class="state-loading">Loading your academic risk profile...</div>';
 
-    const pool = window.MockData.getStudentPool(semester);
-    // Default to Aditya Kulkarni (STU101) for student login demo
-    const student = pool[0];
-    const exp = window.MockData.getStudentExplanations(student);
-    const recs = window.MockData.getStudentRecommendations(student);
+    const studentId = user.student_id || 'STU101';
+    try {
+      const [student, exp, recs] = await Promise.all([
+        window.API.getStudentById(studentId, semester),
+        window.API.getExplanation(studentId, semester),
+        window.API.getRecommendations(studentId, semester)
+      ]);
 
-    container.innerHTML = `
-      <div class="student-portal-banner">
-        <div>
-          <div class="student-portal-title">Welcome, ${window.Utils.escapeHtml(student.name)} (${student.roll})</div>
-          <div class="student-portal-meta">Division ${student.division} &bull; ${student.semester} &bull; Academic Performance Health Check</div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 12px;">
-          ${window.Utils.renderRiskBadge(student.risk_level)}
-          <a href="/pages/what-if.html?student_id=${student.id}" class="btn btn-primary btn-sm">Launch What-If Simulator</a>
-        </div>
-      </div>
-
-      <div class="grid-7-5">
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">My Personalized Learning Recovery Plan</h2>
-          </div>
-          <div class="card-body">
-            ${recs.map(rec => `
-              <div class="rec-card">
-                <div class="rec-main">
-                  <div class="rec-header">
-                    ${window.Utils.renderPriorityBadge(rec.priority)}
-                    <span class="rec-subject">&bull; ${window.Utils.escapeHtml(rec.subject)}</span>
-                  </div>
-                  <div class="rec-action">${window.Utils.escapeHtml(rec.action)}</div>
-                  <div class="rec-reason">${window.Utils.escapeHtml(rec.reason)}</div>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">My Academic Metrics Summary</h2>
-          </div>
-          <div class="card-body">
-            <dl class="indicator-dl">
-              <dt>Attendance</dt>
-              <dd style="${student.attendance_pct < 65 ? 'color: var(--risk-high);' : ''}">${student.attendance_pct}%</dd>
-              <dt>Continuous Quiz Average</dt>
-              <dd>${student.quiz_avg}/100</dd>
-              <dt>Assignment Completion</dt>
-              <dd>${student.assignment_pct}%</dd>
-              <dt>Mid-Sem Internal Marks</dt>
-              <dd>${student.internal_marks}/30</dd>
-              <dt>Active Backlogs</dt>
-              <dd>${student.backlogs} course(s)</dd>
-            </dl>
-          </div>
-      </div>
-
-      <!-- Student SHAP Breakdown -->
-      <section class="card" style="margin-top: 20px;">
-        <div class="card-header">
+      container.innerHTML = `
+        <div class="student-portal-banner">
           <div>
-            <h2 class="card-title">Why this risk prediction (Model SHAP Analysis)</h2>
-            <div class="card-subtitle">Personal feature contributions explaining the model's prediction</div>
+            <div class="student-portal-title">Welcome, ${window.Utils.escapeHtml(student.name)} (${window.Utils.escapeHtml(student.roll)})</div>
+            <div class="student-portal-meta">Division ${window.Utils.escapeHtml(student.division)} &bull; ${window.Utils.escapeHtml(student.semester)} &bull; Academic Performance Health Check</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px;">
+            ${window.Utils.renderRiskBadge(student.risk_level)}
+            <a href="/pages/what-if.html?student_id=${encodeURIComponent(student.id)}" class="btn btn-primary btn-sm">Launch What-If Simulator</a>
           </div>
         </div>
-        <div class="card-body">
-          <div class="shap-list">
-            ${exp.factors.map(f => {
-              const isRaising = f.direction === 'risk_raising';
-              const sign = isRaising ? '+' : '-';
-              const barWidth = Math.min(100, Math.abs(f.weight) * 220);
-              return `
-                <div class="shap-item">
-                  <div class="shap-header">
-                    <span class="shap-feature">${window.Utils.escapeHtml(f.feature)}</span>
-                    <span class="shap-val">${window.Utils.escapeHtml(f.value)}</span>
+
+        <div class="grid-7-5">
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">My Personalized Learning Recovery Plan</h2>
+            </div>
+            <div class="card-body">
+              ${(recs && recs.length > 0) ? recs.map(rec => `
+                <div class="rec-card">
+                  <div class="rec-main">
+                    <div class="rec-header">
+                      ${window.Utils.renderPriorityBadge(rec.priority)}
+                      <span class="rec-subject">&bull; ${window.Utils.escapeHtml(rec.subject || 'Academic Support')}</span>
+                    </div>
+                    <div class="rec-action">${window.Utils.escapeHtml(rec.action)}</div>
+                    <div class="rec-reason">${window.Utils.escapeHtml(rec.reason)}</div>
                   </div>
-                  <div class="shap-visual">
-                    <div class="shap-axis"></div>
-                    <div class="shap-bar-container">
-                      <div class="shap-bar-side-left">
-                        ${!isRaising ? `<div class="shap-bar-negative" style="width: ${barWidth}%;"></div>` : ''}
-                      </div>
-                      <div class="shap-bar-side-right">
-                        ${isRaising ? `<div class="shap-bar-positive" style="width: ${barWidth}%;"></div>` : ''}
+                </div>
+              `).join('') : '<div class="state-empty">No recommendations generated yet.</div>'}
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">My Academic Metrics Summary</h2>
+            </div>
+            <div class="card-body">
+              <dl class="indicator-dl">
+                <dt>Attendance</dt>
+                <dd style="${student.attendance_pct < 65 ? 'color: var(--risk-high);' : ''}">${student.attendance_pct}%</dd>
+                <dt>Continuous Quiz Average</dt>
+                <dd>${student.quiz_avg}/100</dd>
+                <dt>Assignment Completion</dt>
+                <dd>${student.assignment_pct}%</dd>
+                <dt>Mid-Sem Internal Marks</dt>
+                <dd>${student.internal_marks}/30</dd>
+                <dt>Active Backlogs</dt>
+                <dd>${student.backlogs} course(s)</dd>
+              </dl>
+            </div>
+          </section>
+        </div>
+
+        <section class="card" style="margin-top: 20px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Why this risk prediction (Model SHAP Analysis)</h2>
+              <div class="card-subtitle">Personal feature contributions explaining the model's prediction</div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="shap-list">
+              ${(exp.factors || []).map(f => {
+                const isRaising = Number(f.shap) >= 0;
+                const sign = isRaising ? '+' : '';
+                const barWidth = Math.min(100, Math.round(Math.abs(Number(f.shap)) * 200));
+                return `
+                  <div class="shap-item">
+                    <div class="shap-header">
+                      <span class="shap-feature">${window.Utils.escapeHtml(f.label)}: <strong class="mono">${window.Utils.escapeHtml(f.value)}</strong></span>
+                      <span class="shap-contribution-text ${isRaising ? 'positive' : 'negative'}">
+                        ${sign}${Number(f.shap).toFixed(3)} impact
+                      </span>
+                    </div>
+                    <div class="shap-visual">
+                      <div class="shap-axis"></div>
+                      <div class="shap-bar-container">
+                        <div class="shap-bar-side-left">
+                          ${!isRaising ? `<div class="shap-bar-negative" style="width: ${barWidth}%;"></div>` : ''}
+                        </div>
+                        <div class="shap-bar-side-right">
+                          ${isRaising ? `<div class="shap-bar-positive" style="width: ${barWidth}%;"></div>` : ''}
+                        </div>
                       </div>
                     </div>
-                    <span class="shap-contribution-text ${isRaising ? 'positive' : 'negative'}">
-                      ${sign}${Math.abs(f.weight).toFixed(2)}
-                    </span>
+                    <small class="text-muted">${window.Utils.escapeHtml(f.detail)}</small>
                   </div>
-                </div>
-              `;
-            }).join('')}
+                `;
+              }).join('')}
+            </div>
+            <p class="footnote" style="margin-top: 12px;">This analysis highlights the primary academic indicators driving your risk category to help you focus remediation efforts.</p>
           </div>
-          <p class="footnote" style="margin-top: 12px;">This analysis highlights the primary academic indicators driving your risk category to help you focus remediation efforts.</p>
-        </div>
-      </section>
-    `;
+        </section>
+      `;
+    } catch (err) {
+      container.innerHTML = `<div class="state-error">${window.Utils.escapeHtml(err.message || 'Unable to load student portal.')}</div>`;
+    }
   }
 
-  function downloadDeptCsvReport() {
+  async function downloadDeptCsvReport() {
     const sem = sessionStorage.getItem('academic_semester') || 'sem5';
-    const students = window.MockData ? window.MockData.getStudentPool(sem) : [];
-    let csv = 'Roll_No,Student_Name,Division,Semester,Risk_Level,Attendance_Pct,Quiz_Average,Assignment_Pct,Internal_Marks,Backlogs\n';
-    students.forEach(s => {
-      csv += `${s.roll},"${s.name}",${s.division},${s.semester},${s.risk_level},${s.attendance_pct},${s.quiz_avg},${s.assignment_pct},${s.internal_marks},${s.backlogs}\n`;
-    });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `vit_department_risk_audit_${sem}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    try {
+      const res = await window.API.getStudents({ semester: sem, division: currentDivision, page: 1, page_size: 200 });
+      const students = res.items || [];
+      let csv = 'Roll_No,Student_Name,Division,Semester,Risk_Level,Attendance_Pct,Quiz_Average,Assignment_Pct,Internal_Marks,Backlogs\n';
+      students.forEach(s => {
+        csv += `${s.roll},"${s.name}",${s.division},"${s.semester}",${s.risk_level},${s.attendance_pct},${s.quiz_avg},${s.assignment_pct},${s.internal_marks},${s.backlogs}\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `vit_department_risk_audit_${sem}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err.message || 'Failed to export department audit.');
+    }
   }
 
   function setupEventListeners() {
-    // Division filter pills
     const pills = document.querySelectorAll('.filter-pill-btn');
     pills.forEach(pill => {
       pill.addEventListener('click', () => {
@@ -326,7 +313,6 @@
       });
     });
 
-    // Chart mode toggle (Count vs %)
     const btnCount = document.getElementById('btnChartModeCount');
     const btnPct = document.getElementById('btnChartModePct');
     if (btnCount && btnPct) {
@@ -344,7 +330,6 @@
       });
     }
 
-    // SHAP factor filter (All vs Drivers)
     const btnShapAll = document.getElementById('btnShapAll');
     const btnShapDrivers = document.getElementById('btnShapDrivers');
     if (btnShapAll && btnShapDrivers) {
@@ -362,7 +347,6 @@
       });
     }
 
-    // Listen to Semester switch from topbar
     window.addEventListener('academicSemesterChanged', () => {
       loadDashboard();
     });

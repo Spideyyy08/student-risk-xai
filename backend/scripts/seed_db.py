@@ -1,16 +1,14 @@
 """
 Database Seeding Script.
-Populates standard 30-student cohort (15 SEDA-A, 15 SEDA-B), semester subjects,
+Populates 30-student cohort (15 SEDA-A, 15 SEDA-B), sem4 & sem5 subjects,
 raw attendance/assessment histories, demo users, interventions, and initial predictions.
-Idempotent. --reset flag restricted strictly to development environment.
 """
 
 import sys
 import argparse
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 
-# Bootstrap sys.path
 SCRIPT_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = SCRIPT_DIR.parent
 PROJECT_ROOT = BACKEND_DIR.parent
@@ -35,9 +33,7 @@ from app.models.intervention import Intervention
 from app.services.prediction_service import score_and_store_prediction
 from app.services.model_registry import model_bundle
 
-# 30 VIT Student Cohort (15 in SEDA-A, 15 in SEDA-B)
 STUDENT_DATA = [
-    # Division SEDA-A (15 students)
     {"id": "STU101", "roll": "221101", "name": "Aditya Kulkarni", "div": "SEDA-A", "att": 54, "quiz": 46, "assign": 50, "int": 14, "prac": 16, "bl": 2, "sgpa_s3": 6.12, "sgpa_s4": 5.84, "gender": "M"},
     {"id": "STU102", "roll": "221102", "name": "Neha Joshi", "div": "SEDA-A", "att": 62, "quiz": 52, "assign": 65, "int": 16, "prac": 18, "bl": 1, "sgpa_s3": 6.75, "sgpa_s4": 6.40, "gender": "F"},
     {"id": "STU103", "roll": "221103", "name": "Rohan Deshmukh", "div": "SEDA-A", "att": 48, "quiz": 38, "assign": 45, "int": 11, "prac": 14, "bl": 3, "sgpa_s3": 5.90, "sgpa_s4": 5.25, "gender": "M"},
@@ -53,8 +49,6 @@ STUDENT_DATA = [
     {"id": "STU113", "roll": "221113", "name": "Gaurav Chavan", "div": "SEDA-A", "att": 52, "quiz": 44, "assign": 55, "int": 13, "prac": 15, "bl": 2, "sgpa_s3": 6.05, "sgpa_s4": 5.70, "gender": "M"},
     {"id": "STU114", "roll": "221114", "name": "Rutuja Salunkhe", "div": "SEDA-A", "att": 88, "quiz": 82, "assign": 88, "int": 25, "prac": 26, "bl": 0, "sgpa_s3": 8.40, "sgpa_s4": 8.55, "gender": "F"},
     {"id": "STU115", "roll": "221115", "name": "Harshada Mohite", "div": "SEDA-A", "att": 74, "quiz": 66, "assign": 78, "int": 19, "prac": 20, "bl": 0, "sgpa_s3": 7.30, "sgpa_s4": 7.40, "gender": "F"},
-
-    # Division SEDA-B (15 students)
     {"id": "STU116", "roll": "221116", "name": "Tejas Sawant", "div": "SEDA-B", "att": 55, "quiz": 48, "assign": 52, "int": 14, "prac": 16, "bl": 2, "sgpa_s3": 6.20, "sgpa_s4": 5.90, "gender": "M"},
     {"id": "STU117", "roll": "221117", "name": "Snehal Raut", "div": "SEDA-B", "att": 64, "quiz": 56, "assign": 68, "int": 17, "prac": 18, "bl": 1, "sgpa_s3": 6.90, "sgpa_s4": 6.60, "gender": "F"},
     {"id": "STU118", "roll": "221118", "name": "Mayur Thorat", "div": "SEDA-B", "att": 45, "quiz": 35, "assign": 40, "int": 10, "prac": 13, "bl": 3, "sgpa_s3": 5.70, "sgpa_s4": 5.10, "gender": "M"},
@@ -73,6 +67,52 @@ STUDENT_DATA = [
 ]
 
 
+def _seed_semester_records(db, student_obj, st_meta, subjects, months, att_shift: float = 0.0, quiz_shift: float = 0.0):
+    base_att = max(25.0, min(100.0, float(st_meta["att"]) + att_shift))
+    base_quiz = max(20.0, min(100.0, float(st_meta["quiz"]) + quiz_shift))
+    base_int = max(5.0, min(30.0, float(st_meta["int"]) + quiz_shift * 0.25))
+    base_prac = max(6.0, min(30.0, float(st_meta["prac"]) + quiz_shift * 0.25))
+    base_assign = max(25.0, min(100.0, float(st_meta["assign"]) + att_shift))
+
+    for idx, subj in enumerate(subjects):
+        offset = (idx - 2) * 2.5
+        subj_att = max(20.0, min(100.0, base_att + offset))
+        subj_quiz = max(15.0, min(100.0, base_quiz + offset))
+        subj_int = max(4.0, min(30.0, base_int + offset * 0.2))
+        subj_prac = max(6.0, min(30.0, base_prac + offset * 0.2))
+
+        for m_idx, m_date in enumerate(months):
+            drift = (m_idx - 5) * 1.2 if st_meta["bl"] > 0 else (m_idx - 5) * -0.5
+            m_att = max(15.0, min(100.0, subj_att + drift))
+            db.add(AttendanceRecord(
+                student_id=student_obj.id,
+                subject_id=subj.id,
+                record_date=m_date,
+                attendance_pct=round(m_att, 1),
+                classes_held=20,
+                classes_attended=int(round(m_att * 0.20)),
+            ))
+
+        db.add_all([
+            Assessment(student_id=student_obj.id, subject_id=subj.id, name="Quiz 1", kind="QUIZ", score=round(max(5.0, subj_quiz - 4.0), 1), max_score=100.0, assessed_on=months[2]),
+            Assessment(student_id=student_obj.id, subject_id=subj.id, name="Quiz 2", kind="QUIZ", score=round(subj_quiz, 1), max_score=100.0, assessed_on=months[4]),
+            Assessment(student_id=student_obj.id, subject_id=subj.id, name="Mid-Sem", kind="MIDSEM", score=round(subj_int, 1), max_score=30.0, assessed_on=months[3]),
+            Assessment(student_id=student_obj.id, subject_id=subj.id, name="Lab Test", kind="LABTEST", score=round(subj_prac, 1), max_score=30.0, assessed_on=months[5]),
+        ])
+
+        for a_i in range(4):
+            stat = "Submitted on time" if base_assign >= 75.0 else ("Submitted late" if base_assign >= 50.0 else "Defaulter (Missing)")
+            score_val = max(1.0, min(10.0, round(base_assign / 10.0, 1)))
+            db.add(Assignment(
+                student_id=student_obj.id,
+                subject_id=subj.id,
+                title=f"Assignment {a_i + 1}",
+                status=stat,
+                score=score_val,
+                submitted_on=months[min(5, a_i + 1)],
+            ))
+
+
 def seed(reset: bool = False):
     if reset:
         if settings.ENVIRONMENT.lower() != "development":
@@ -84,10 +124,9 @@ def seed(reset: bool = False):
 
     db = SessionLocal()
     try:
-        # Check if already seeded
         existing_students = db.query(Student).count()
         if existing_students >= 30 and not reset:
-            print("[INFO] Database already contains student cohort. Skipping re-seed.")
+            print("[INFO] Database already contains student cohort. Skipping re-seed (pass --reset in dev to rebuild).")
             return
 
         print("Seeding academic semesters...")
@@ -114,7 +153,11 @@ def seed(reset: bool = False):
         db.add_all(sem5_subjects + sem4_subjects)
         db.flush()
 
-        print("Seeding 30 students and longitudinal academic records...")
+        print("Seeding 30 students and longitudinal academic records (Sem 4 + Sem 5)...")
+        sem4_months = [
+            date(2025, 12, 20), date(2026, 1, 20), date(2026, 2, 20),
+            date(2026, 3, 20), date(2026, 4, 20), date(2026, 5, 15)
+        ]
         sem5_months = [
             date(2026, 5, 25), date(2026, 6, 25), date(2026, 7, 25),
             date(2026, 8, 25), date(2026, 9, 25), date(2026, 10, 25)
@@ -134,138 +177,59 @@ def seed(reset: bool = False):
             db.flush()
             student_entities.append(s_obj)
 
-            # Past semester results
-            sr_s2 = SemesterResult(student_id=s_obj.id, semester_code="sem2", sgpa=round(st["sgpa_s3"] + 0.1, 2), backlogs_count=0, outcome_label="Low")
-            sr_s3 = SemesterResult(student_id=s_obj.id, semester_code="sem3", sgpa=st["sgpa_s3"], backlogs_count=0 if st["bl"] == 0 else 1, outcome_label="Medium" if st["bl"] > 0 else "Low")
-            sr_s4 = SemesterResult(student_id=s_obj.id, semester_code="sem4", sgpa=st["sgpa_s4"], backlogs_count=st["bl"], outcome_label="High" if st["bl"] >= 2 else ("Medium" if st["bl"] == 1 else "Low"))
-            db.add_all([sr_s2, sr_s3, sr_s4])
+            db.add_all([
+                SemesterResult(student_id=s_obj.id, semester_code="sem2", sgpa=round(st["sgpa_s3"] + 0.1, 2), backlogs_count=0, outcome_label="Low"),
+                SemesterResult(student_id=s_obj.id, semester_code="sem3", sgpa=st["sgpa_s3"], backlogs_count=0 if st["bl"] == 0 else 1, outcome_label="Medium" if st["bl"] > 0 else "Low"),
+                SemesterResult(student_id=s_obj.id, semester_code="sem4", sgpa=st["sgpa_s4"], backlogs_count=st["bl"], outcome_label="High" if st["bl"] >= 2 else ("Medium" if st["bl"] == 1 else "Low")),
+            ])
 
-            # Sem 5 raw records across 5 subjects
-            base_att = float(st["att"])
-            base_quiz = float(st["quiz"])
-            base_int = float(st["int"])
-            base_prac = float(st["prac"])
-            base_assign = float(st["assign"])
-
-            for idx, subj in enumerate(sem5_subjects):
-                # Apply slight realistic subject variation
-                offset = (idx - 2) * 2.5
-                subj_att = max(20.0, min(100.0, base_att + offset))
-                subj_quiz = max(15.0, min(100.0, base_quiz + offset))
-                subj_int = max(4.0, min(30.0, base_int + offset * 0.2))
-                subj_prac = max(6.0, min(30.0, base_prac + offset * 0.2))
-
-                # 6 Monthly Attendance Snapshots
-                for m_idx, m_date in enumerate(sem5_months):
-                    drift = (m_idx - 5) * 1.2 if st["bl"] > 0 else (m_idx - 5) * -0.5
-                    m_att = max(15.0, min(100.0, subj_att + drift))
-                    att_rec = AttendanceRecord(
-                        student_id=s_obj.id,
-                        subject_id=subj.id,
-                        record_date=m_date,
-                        attendance_pct=round(m_att, 1),
-                        classes_held=20,
-                        classes_attended=int(round(m_att * 0.20)),
-                    )
-                    db.add(att_rec)
-
-                # Assessments
-                q1 = Assessment(student_id=s_obj.id, subject_id=subj.id, name="Quiz 1", kind="QUIZ", score=round(max(5.0, subj_quiz - 4.0), 1), max_score=100.0, assessed_on=date(2026, 7, 10))
-                q2 = Assessment(student_id=s_obj.id, subject_id=subj.id, name="Quiz 2", kind="QUIZ", score=round(subj_quiz, 1), max_score=100.0, assessed_on=date(2026, 9, 20))
-                mid = Assessment(student_id=s_obj.id, subject_id=subj.id, name="Mid-Sem", kind="MIDSEM", score=round(subj_int, 1), max_score=30.0, assessed_on=date(2026, 8, 15))
-                lab = Assessment(student_id=s_obj.id, subject_id=subj.id, name="Lab Test", kind="LABTEST", score=round(subj_prac, 1), max_score=30.0, assessed_on=date(2026, 10, 10))
-                db.add_all([q1, q2, mid, lab])
-
-                # 4 Assignments
-                for a_i in range(1, 5):
-                    stat = "Submitted on time" if base_assign >= 75.0 else ("Submitted late" if base_assign >= 50.0 else "Defaulter (Missing)")
-                    score_val = max(1.0, min(10.0, round(base_assign / 10.0, 1)))
-                    assign_rec = Assignment(
-                        student_id=s_obj.id,
-                        subject_id=subj.id,
-                        title=f"Assignment {a_i}",
-                        status=stat,
-                        score=score_val,
-                        submitted_on=date(2026, 6 + a_i, 15),
-                    )
-                    db.add(assign_rec)
+            _seed_semester_records(db, s_obj, st, sem4_subjects, sem4_months, att_shift=4.0, quiz_shift=3.0)
+            _seed_semester_records(db, s_obj, st, sem5_subjects, sem5_months, att_shift=0.0, quiz_shift=0.0)
 
         db.flush()
 
         print("Seeding demo users...")
-        u_admin = User(
-            username="admin",
-            password_hash=hash_password("admin123"),
-            full_name="Head of Department (Admin)",
-            role="ADMIN",
-            department="Computer Engineering",
-            is_active=True,
-        )
-        u_teacher = User(
-            username="teacher",
-            password_hash=hash_password("vit2026"),
-            full_name="Prof. A. S. Sharma",
-            role="TEACHER",
-            department="Computer Engineering",
-            is_active=True,
-        )
-        u_student = User(
-            username="student",
-            password_hash=hash_password("student123"),
-            full_name="Aditya Kulkarni (Student)",
-            role="STUDENT",
-            student_id=student_entities[0].id,
-            department="Computer Engineering",
-            is_active=True,
-        )
+        u_admin = User(username="admin", password_hash=hash_password("admin123"), full_name="Head of Department (Admin)", role="ADMIN", department="Computer Engineering", is_active=True)
+        u_teacher = User(username="teacher", password_hash=hash_password("vit2026"), full_name="Prof. A. S. Sharma", role="TEACHER", department="Computer Engineering", is_active=True)
+        u_student = User(username="student", password_hash=hash_password("student123"), full_name="Aditya Kulkarni (Student)", role="STUDENT", student_id=student_entities[0].id, department="Computer Engineering", is_active=True)
         db.add_all([u_admin, u_teacher, u_student])
         db.flush()
 
         print("Seeding initial faculty interventions...")
-        interventions = [
+        db.add_all([
             Intervention(student_id=student_entities[0].id, semester_code="sem5", type="Counselling", status="Planned", intervention_date=date(2026, 10, 25), notes="Initial discussion regarding low attendance and backlog plan", created_by=u_teacher.id),
             Intervention(student_id=student_entities[1].id, semester_code="sem5", type="Extra class", status="In progress", intervention_date=date(2026, 10, 22), notes="Attending Saturday DSA problem-solving sessions", created_by=u_teacher.id),
             Intervention(student_id=student_entities[2].id, semester_code="sem5", type="Parent meeting", status="Completed", intervention_date=date(2026, 10, 18), notes="Discussed semester recovery plan with parents", created_by=u_teacher.id),
             Intervention(student_id=student_entities[15].id, semester_code="sem5", type="Mentor assigned", status="In progress", intervention_date=date(2026, 10, 20), notes="Paired with senior student mentor for DBMS normalization", created_by=u_teacher.id),
             Intervention(student_id=student_entities[16].id, semester_code="sem5", type="Counselling", status="Completed", intervention_date=date(2026, 10, 15), notes="Reviewed concept gaps in Discrete Mathematics", created_by=u_teacher.id),
             Intervention(student_id=student_entities[19].id, semester_code="sem5", type="Extra class", status="Planned", intervention_date=date(2026, 10, 26), notes="Enrolled in weekly remedial laboratory session", created_by=u_teacher.id),
-        ]
-        db.add_all(interventions)
+            Intervention(student_id=student_entities[0].id, semester_code="sem4", type="Mentor assigned", status="Completed", intervention_date=date(2026, 4, 10), notes="Completed Sem 4 Operating Systems revision mentoring", created_by=u_teacher.id),
+            Intervention(student_id=student_entities[2].id, semester_code="sem4", type="Counselling", status="Completed", intervention_date=date(2026, 4, 12), notes="Reviewed Sem 4 exam strategy and attendance improvement", created_by=u_teacher.id),
+        ])
         db.commit()
 
-        print("Running initial predictions and personalized recommendations for cohort...")
-        # Ensure model is ready
+        print("Running initial predictions and personalized recommendations for Sem 4 and Sem 5...")
         if not model_bundle.is_loaded:
             model_bundle.load()
 
-        predictions = []
+        sem5_preds = []
         for s in student_entities:
-            p = score_and_store_prediction(db, s.id, semester_code="sem5")
-            predictions.append((s, p))
+            score_and_store_prediction(db, s.id, semester_code="sem4")
+            p5 = score_and_store_prediction(db, s.id, semester_code="sem5")
+            sem5_preds.append((s, p5))
 
-        # Risk distribution summary
         risk_counts = {"High": 0, "Medium": 0, "Low": 0}
-        for _, p in predictions:
+        for _, p in sem5_preds:
             risk_counts[p.risk_level] = risk_counts.get(p.risk_level, 0) + 1
 
         print("\n========================================================")
-        print("COHORT SEEDING COMPLETE - ACADEMIC RISK SUMMARY")
+        print("COHORT SEEDING COMPLETE - SEM 5 ACADEMIC RISK SUMMARY")
         print("========================================================")
         print(f"Total Cohort:    {len(student_entities)} students (15 SEDA-A, 15 SEDA-B)")
         print(f"High Risk:       {risk_counts['High']:2d} ({risk_counts['High']/30*100:5.1f}%)")
         print(f"Medium Risk:     {risk_counts['Medium']:2d} ({risk_counts['Medium']/30*100:5.1f}%)")
         print(f"Low Risk:        {risk_counts['Low']:2d} ({risk_counts['Low']/30*100:5.1f}%)")
-
-        # Top 5 Highest Risk Students ASCII Table
-        sorted_by_risk = sorted(predictions, key=lambda x: -x[1].p_high)[:5]
-        print("\nTop 5 Highest Risk Students (by P(High)):")
-        print("ID     | Roll   | Name                 | Div    | Risk   | P(High) | Att% | Bl | Key Factor")
-        print("-------+--------+----------------------+--------+--------+---------+------+----+---------------------------")
-        for st_obj, p_obj in sorted_by_risk:
-            kf = p_obj.shap[0]["label"] if p_obj.shap else "Attendance"
-            print(f"{st_obj.student_code:<6} | {st_obj.roll:<6} | {st_obj.name:<20} | {st_obj.division:<6} | {p_obj.risk_level:<6} | {p_obj.p_high:<7.2f} | {int(round(p_obj.features.get('attendance_pct', 0))):<4} | {int(round(p_obj.features.get('backlogs', 0))):<2} | {kf}")
         print("========================================================\n")
-
     finally:
         db.close()
 

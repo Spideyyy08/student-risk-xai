@@ -1,0 +1,19 @@
+{
+  "endpoints": {
+    "GET /api/v1/health": {
+      "required_keys": ["status", "app", "model_loaded", "model_version", "db"]
+    },
+    "GET /api/v1/students": {
+      "required_keys": ["items", "total", "page", "total_pages", "page_size", "semester"]
+    },
+    "GET /api/v1/students/{id}": {
+      "required_keys": [
+        "id", "roll", "name", "division", "semester",
+        "risk_level", "probabilities", "updated_at",
+        "attendance_pct", "quiz_avg", "assignment_pct",
+        "internal_marks", "practical_marks", "backlogs",
+        "key_factor", "past_sgpa"
+      ]
+    }
+  }
+}

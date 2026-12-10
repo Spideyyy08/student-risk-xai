@@ -33,3 +33,8 @@ Thumbs.db
 
 # Docker
 mysql_data/
+ml_service/.venv_ml/
+
+*.db
+
+repo_snapshot.txt

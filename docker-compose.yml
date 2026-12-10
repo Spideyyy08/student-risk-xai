@@ -23,22 +23,46 @@ services:
       timeout: 5s
       retries: 12
 
-  # Optional: run the API itself in Docker.  Start with:  docker compose --profile full up --build
+  ml_service:
+    profiles: ["full"]
+    build:
+      context: .
+      dockerfile: ml_service/Dockerfile
+    container_name: risk_ml_service
+    restart: unless-stopped
+    environment:
+      ML_MODEL_PATH: /app/artifacts/models/student_academic_risk_model.joblib
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./ml_pipeline/artifacts:/app/artifacts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Start full stack with: docker compose --profile full up --build
   backend:
     profiles: ["full"]
     build:
       context: .
       dockerfile: backend/Dockerfile
+    container_name: risk_backend
     env_file: .env
     environment:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@db:3306/${MYSQL_DATABASE}
+      ML_SERVICE_URL: http://ml_service:8001
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      ml_service:
+        condition: service_healthy
     volumes:
       - ./ml_pipeline/artifacts:/app/ml_pipeline/artifacts
+      - ./data/rules:/app/data/rules
 
 volumes:
   mysql_data:
