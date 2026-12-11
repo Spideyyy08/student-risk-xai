@@ -1,0 +1,122 @@
+/* Student Risk XAI · Dub-derived visual system · 2026-12
+   Public reference measurements: 1080px content grid, 60px square grid,
+   #E5E5E5 grid strokes, #171717 ink, #FAFAFA quiet surfaces. */
+:root {
+  color-scheme: light;
+
+  /* Surfaces and ink */
+  --ink: #171717;
+  --ink-hover: #262626;
+  --text: #262626;
+  --text-strong: #404040;
+  --text-muted: #666666;
+  --text-faint: #8a8a8a;
+  --text-nav: #525252;
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-raised: #FFFFFF;
+  --surface-inset: #FAFAFA;
+  --surface-quiet: #FAFAFA;
+  --surface-selected: #F5F5F5;
+
+  /* Lines */
+  --border: #E5E5E5;
+  --border-soft: #EDEDED;
+  --border-control: #D4D4D4;
+  --border-hover: #C9C9C9;
+  --grid-line: #E5E5E5;
+  --grid-line-soft: #EBEBEB;
+
+  /* Environmental wash */
+  --wash-neutral: #F5F5F4;
+  --wash-blush: #F6F2F2;
+  --wash-mint: #F1F5F2;
+  --mask-opaque: #000000;
+  --overlay: rgba(0, 0, 0, 0.44);
+
+  /* Interaction */
+  --accent: #171717;
+  --accent-hover: #262626;
+  --focus: #171717;
+  --focus-halo: rgba(23, 23, 23, 0.10);
+  --focus-edge: #8B8B8B;
+
+  /* Semantic risk colours, always paired with a text label */
+  --risk-low: #287354;
+  --risk-low-bg: #EDF5F0;
+  --risk-medium: #8A5A00;
+  --risk-medium-bg: #F8F1E3;
+  --risk-high: #A53232;
+  --risk-high-bg: #F9ECEC;
+
+  /* Charts */
+  --chart-ink: #171717;
+  --chart-ink-light: #737373;
+  --chart-grid: #ECECEC;
+  --chart-tooltip: #171717;
+  --chart-ink-fill: rgba(23, 23, 23, 0.08);
+  --chart-high-fill: rgba(165, 50, 50, 0.72);
+  --chart-low: #287354;
+  --chart-medium: #8A5A00;
+  --chart-high: #A53232;
+  --chart-secondary: #A3A3A3;
+
+  /* Type */
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Elevation: reserved for overlays */
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.035);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.10);
+  --shadow-modal: 0 18px 48px rgba(0, 0, 0, 0.16);
+
+  /* Geometry */
+  --radius-sm: 5px;
+  --radius: 7px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --page-max: 1120px;
+  --header-height: 60px;
+  --control-height: 38px;
+
+  --duration-fast: 120ms;
+  --duration-short: 180ms;
+
+  /* Compatibility aliases used by a few existing inline styles. */
+  --accent-light: #F5F5F5;
+  --color-rgba-0-0-0-0-04: rgba(0, 0, 0, 0.04);
+  --color-rgba-0-0-0-0-06: rgba(0, 0, 0, 0.06);
+  --color-rgba-0-0-0-0-25: rgba(0, 0, 0, 0.25);
+  --color-rgba-0-0-0-0-35: rgba(0, 0, 0, 0.35);
+  --color-rgba-0-0-0-0-5: rgba(0, 0, 0, 0.5);
+  --color-rgba-138-109-47-0-15: rgba(23, 23, 23, 0.10);
+  --color-rgba-138-109-47-0-16: rgba(23, 23, 23, 0.10);
+  --color-rgba-138-109-47-0-35: rgba(23, 23, 23, 0.08);
+  --color-rgba-176-58-58-0-2: rgba(165, 50, 50, 0.2);
+  --color-rgba-176-58-58-0-25: rgba(165, 50, 50, 0.25);
+  --color-rgba-176-58-58-0-4: rgba(165, 50, 50, 0.4);
+  --color-rgba-183-121-31-0-25: rgba(138, 90, 0, 0.25);
+  --color-rgba-255-255-255-0-06: rgba(255, 255, 255, 0.06);
+  --color-rgba-255-255-255-0-08: rgba(255, 255, 255, 0.08);
+  --color-rgba-255-255-255-0-1: rgba(255, 255, 255, 0.1);
+  --color-rgba-255-255-255-0-15: rgba(255, 255, 255, 0.15);
+  --color-rgba-255-255-255-0-2: rgba(255, 255, 255, 0.2);
+  --color-rgba-255-255-255-0-3: rgba(255, 255, 255, 0.3);
+  --color-rgba-255-255-255-0-4: rgba(255, 255, 255, 0.4);
+  --color-rgba-255-255-255-0-65: rgba(255, 255, 255, 0.65);
+  --color-rgba-255-255-255-0-8: rgba(255, 255, 255, 0.8);
+  --color-rgba-255-255-255-0-85: rgba(255, 255, 255, 0.85);
+  --color-rgba-47-125-91-0-25: rgba(40, 115, 84, 0.25);
+  --color-rgba-47-125-91-0-4: rgba(40, 115, 84, 0.4);
+}

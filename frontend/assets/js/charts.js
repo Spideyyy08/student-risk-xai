@@ -1,21 +1,16 @@
 /**
  * Chart.js Integration Module
- * Enhanced modern dataviz with refined palettes, rounded bar geometries,
- * interactive percentage toggles, threshold reference lines, and responsive layouts.
+ * Shared Chart.js styles for restrained academic monitoring visuals.
  */
 (function(window) {
   'use strict';
 
+  const cssToken = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const PALETTE = {
-    ink: '#1B2B4B',
-    inkLight: '#3D5174',
-    accent: '#8A6D2F',
-    riskLow: '#10B981',      // Modern clean emerald
-    riskMedium: '#F59E0B',   // Modern warm amber
-    riskHigh: '#EF4444',     // Modern vibrant ruby
-    grid: '#EAEFF5',
-    text: '#1E293B',
-    textMuted: '#64748B'
+    ink: cssToken('--chart-ink'), inkLight: cssToken('--chart-ink-light'), chartSecondary: cssToken('--chart-secondary'),
+    riskLow: cssToken('--risk-low'), riskMedium: cssToken('--risk-medium'), riskHigh: cssToken('--risk-high'),
+    grid: cssToken('--chart-grid'), text: cssToken('--text'), textMuted: cssToken('--text-muted'),
+    tooltip: cssToken('--chart-tooltip'), inkFill: cssToken('--chart-ink-fill'), highFill: cssToken('--chart-high-fill')
   };
 
   const chartInstances = {};
@@ -59,26 +54,27 @@
             label: 'Low Risk',
             data: lowData,
             backgroundColor: PALETTE.riskLow,
-            borderRadius: 6,
-            maxBarThickness: 44
+            borderRadius: 0,
+            maxBarThickness: 36
           },
           {
             label: 'Medium Risk',
             data: medData,
             backgroundColor: PALETTE.riskMedium,
-            borderRadius: 6,
-            maxBarThickness: 44
+            borderRadius: 0,
+            maxBarThickness: 36
           },
           {
             label: 'High Risk',
             data: highData,
             backgroundColor: PALETTE.riskHigh,
-            borderRadius: 6,
-            maxBarThickness: 44
+            borderRadius: 0,
+            maxBarThickness: 36
           }
         ]
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
@@ -90,17 +86,17 @@
               boxHeight: 8,
               usePointStyle: true,
               pointStyle: 'circle',
-              font: { family: 'IBM Plex Sans', size: window.innerWidth < 440 ? 10 : 12, weight: '500' },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: window.innerWidth < 440 ? 10 : 12, weight: '500' },
               color: PALETTE.text,
               padding: window.innerWidth < 440 ? 8 : 14
             }
           },
           tooltip: {
-            backgroundColor: 'rgba(19, 30, 53, 0.95)',
+            backgroundColor: PALETTE.tooltip,
             padding: 10,
             cornerRadius: 6,
-            titleFont: { family: 'IBM Plex Sans', size: 12, weight: '600' },
-            bodyFont: { family: 'IBM Plex Sans', size: 11 },
+            titleFont: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: 12, weight: '600' },
+            bodyFont: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: 11 },
             callbacks: {
               label: (ctx) => {
                 if (asPercentage) {
@@ -118,7 +114,7 @@
             stacked: true,
             grid: { display: false },
             ticks: {
-              font: { family: 'IBM Plex Sans', size: window.innerWidth < 440 ? 11 : 13, weight: '600' },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: window.innerWidth < 440 ? 11 : 13, weight: '600' },
               color: PALETTE.ink
             }
           },
@@ -128,7 +124,7 @@
             max: asPercentage ? 100 : undefined,
             grid: { color: PALETTE.grid },
             ticks: {
-              font: { family: 'IBM Plex Mono', size: window.innerWidth < 440 ? 9 : 11 },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(), size: window.innerWidth < 440 ? 9 : 11 },
               color: PALETTE.textMuted,
               callback: (val) => asPercentage ? `${val}%` : val,
               precision: 0
@@ -163,18 +159,19 @@
         datasets: [{
           data: data,
           backgroundColor: colors,
-          borderRadius: 4,
+          borderRadius: 0,
           maxBarThickness: 18
         }]
       },
       options: {
+        animation: false,
         indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: 'rgba(19, 30, 53, 0.95)',
+            backgroundColor: PALETTE.tooltip,
             padding: 10,
             cornerRadius: 6,
             callbacks: {
@@ -189,10 +186,9 @@
         scales: {
           x: {
             beginAtZero: true,
-            max: 0.40,
             grid: { color: PALETTE.grid },
             ticks: {
-              font: { family: 'IBM Plex Mono', size: 11 },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(), size: 11 },
               color: PALETTE.textMuted,
               callback: (val) => `${(val * 100).toFixed(0)}%`
             }
@@ -200,7 +196,7 @@
           y: {
             grid: { display: false },
             ticks: {
-              font: { family: 'IBM Plex Sans', size: window.innerWidth < 440 ? 10 : 12, weight: '500' },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: window.innerWidth < 440 ? 10 : 12, weight: '500' },
               color: PALETTE.text,
               callback: function(val) {
                 const label = this.getLabelForValue(val);
@@ -218,16 +214,13 @@
 
   /**
    * 3. Trend Line Chart: 6 Months Attendance (%) & Quiz Score
-   * With smooth curves and 75% attendance threshold line
+   * Attendance and quiz scores by their returned month labels.
    */
   function renderStudentTrendsChart(canvasId, trends) {
     if (!window.Chart) return;
     const ctx = document.getElementById(canvasId);
     if (!ctx) return;
     destroyExisting(canvasId);
-
-    // 75% threshold guideline array
-    const thresholdLine = trends.months.map(() => 75);
 
     chartInstances[canvasId] = new window.Chart(ctx, {
       type: 'line',
@@ -238,38 +231,30 @@
             label: 'Attendance %',
             data: trends.attendance,
             borderColor: PALETTE.ink,
-            backgroundColor: 'rgba(27, 43, 75, 0.08)',
-            fill: true,
-            borderWidth: 2.5,
-            tension: 0.35,
-            pointRadius: 4,
+            backgroundColor: 'transparent',
+            fill: false,
+            borderWidth: 1.75,
+            tension: 0,
+            pointRadius: 0,
             pointBackgroundColor: PALETTE.ink,
-            pointHoverRadius: 6
+            pointHoverRadius: 3
           },
           {
             label: 'Quiz Avg (out of 100)',
             data: trends.quiz_scores,
-            borderColor: PALETTE.accent,
+            borderColor: PALETTE.chartSecondary,
             backgroundColor: 'transparent',
-            borderWidth: 2,
+            borderWidth: 1.75,
             borderDash: [4, 4],
-            tension: 0.35,
-            pointRadius: 4,
-            pointBackgroundColor: PALETTE.accent,
-            pointHoverRadius: 6
-          },
-          {
-            label: 'Institute Guideline (75%)',
-            data: thresholdLine,
-            borderColor: 'rgba(239, 68, 68, 0.45)',
-            borderWidth: 1.5,
-            borderDash: [3, 3],
+            tension: 0,
             pointRadius: 0,
-            fill: false
+            pointBackgroundColor: PALETTE.chartSecondary,
+            pointHoverRadius: 3
           }
         ]
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
@@ -278,26 +263,26 @@
             labels: {
               boxWidth: 12,
               usePointStyle: true,
-              font: { family: 'IBM Plex Sans', size: 12 },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: 12 },
               color: PALETTE.text
             }
           },
           tooltip: {
-            backgroundColor: 'rgba(19, 30, 53, 0.95)',
+            backgroundColor: PALETTE.tooltip,
             cornerRadius: 6
           }
         },
         scales: {
           x: {
             grid: { color: PALETTE.grid },
-            ticks: { font: { family: 'IBM Plex Sans', size: 11.5 }, color: PALETTE.text }
+            ticks: { font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: 11.5 }, color: PALETTE.text }
           },
           y: {
-            min: 20,
+            min: 0,
             max: 100,
             grid: { color: PALETTE.grid },
             ticks: {
-              font: { family: 'IBM Plex Mono', size: 11 },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(), size: 11 },
               color: PALETTE.textMuted,
               callback: (val) => `${val}%`
             }
@@ -317,24 +302,29 @@
     destroyExisting(canvasId);
 
     chartInstances[canvasId] = new window.Chart(ctx, {
-      type: 'bar',
+      type: 'line',
       data: {
         labels: pastSgpa.map(p => p.semester),
         datasets: [{
           label: 'SGPA',
           data: pastSgpa.map(p => p.sgpa),
-          backgroundColor: PALETTE.ink,
-          borderRadius: 4,
-          maxBarThickness: 42
+          borderColor: PALETTE.ink,
+          backgroundColor: 'transparent',
+          borderWidth: 1.75,
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          tension: 0,
+          fill: false
         }]
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: 'rgba(19, 30, 53, 0.95)',
+            backgroundColor: PALETTE.tooltip,
             cornerRadius: 6,
             callbacks: {
               label: (ctx) => ` SGPA: ${ctx.raw} / 10.0`
@@ -344,13 +334,13 @@
         scales: {
           x: {
             grid: { display: false },
-            ticks: { font: { family: 'IBM Plex Sans', size: 12 }, color: PALETTE.text }
+            ticks: { font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: 12 }, color: PALETTE.text }
           },
           y: {
             min: 0,
             max: 10,
             grid: { color: PALETTE.grid },
-            ticks: { font: { family: 'IBM Plex Mono', size: 11 }, color: PALETTE.textMuted }
+            ticks: { font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(), size: 11 }, color: PALETTE.textMuted }
           }
         }
       }
@@ -375,19 +365,21 @@
             label: 'Attendance %',
             data: subjects.map(s => s.attendance_pct),
             backgroundColor: PALETTE.ink,
-            borderRadius: 4,
+            borderRadius: 0,
             maxBarThickness: 24
           },
           {
             label: 'Quiz Avg %',
             data: subjects.map(s => s.quiz_avg),
-            backgroundColor: PALETTE.accent,
-            borderRadius: 4,
+            backgroundColor: PALETTE.chartSecondary,
+            borderRadius: 0,
             maxBarThickness: 24
           }
         ]
       },
       options: {
+        animation: false,
+        indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
@@ -395,28 +387,31 @@
             position: 'top',
             labels: {
               boxWidth: 12,
-              font: { family: 'IBM Plex Sans', size: 12 },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: 12 },
               color: PALETTE.text
             }
           },
           tooltip: {
-            backgroundColor: 'rgba(19, 30, 53, 0.95)',
+            backgroundColor: PALETTE.tooltip,
             cornerRadius: 6
           }
         },
         scales: {
           x: {
-            grid: { display: false },
-            ticks: { font: { family: 'IBM Plex Sans', size: 12 }, color: PALETTE.text }
-          },
-          y: {
             min: 0,
             max: 100,
             grid: { color: PALETTE.grid },
             ticks: {
-              font: { family: 'IBM Plex Mono', size: 11 },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(), size: 11 },
               color: PALETTE.textMuted,
               callback: (val) => `${val}%`
+            }
+          },
+          y: {
+            grid: { display: false },
+            ticks: {
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: 12 },
+              color: PALETTE.text
             }
           }
         }
@@ -444,18 +439,19 @@
         datasets: [{
           data: data,
           backgroundColor: colors,
-          borderRadius: 4,
+          borderRadius: 0,
           maxBarThickness: 16
         }]
       },
       options: {
+        animation: false,
         indexAxis: 'y',
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: 'rgba(19, 30, 53, 0.95)',
+            backgroundColor: PALETTE.tooltip,
             cornerRadius: 6,
             callbacks: {
               label: (ctx) => ` SHAP Impact: ${ctx.raw >= 0 ? '+' : ''}${ctx.raw}`
@@ -466,13 +462,13 @@
           x: {
             grid: { color: PALETTE.grid },
             ticks: {
-              font: { family: 'IBM Plex Mono', size: 11 },
+              font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim(), size: 11 },
               color: PALETTE.textMuted
             }
           },
           y: {
             grid: { display: false },
-            ticks: { font: { family: 'IBM Plex Sans', size: 12 }, color: PALETTE.text }
+            ticks: { font: { family: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim(), size: 12 }, color: PALETTE.text }
           }
         }
       }

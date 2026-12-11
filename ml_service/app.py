@@ -164,6 +164,10 @@ def _format_predictions(df: pd.DataFrame) -> List[SinglePredictResponse]:
 
     results: List[SinglePredictResponse] = []
     for pred_val, prob_row in zip(raw_preds, raw_probs):
+<<<<<<< HEAD
+=======
+        # Handle both string classes ('High Risk', ...) and integer-encoded classes (0, 1, 2)
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
         if all(isinstance(c, str) for c in clf_classes):
             risk_label = str(pred_val)
             prob_map = {str(cls_name): round(float(p), 6) for cls_name, p in zip(clf_classes, prob_row)}

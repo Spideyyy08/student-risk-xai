@@ -5,11 +5,14 @@
   'use strict';
 
   const urlParams = new URLSearchParams(window.location.search);
-  const studentId = urlParams.get('id') || 'STU101';
+  const viewer = window.Auth ? window.Auth.getUser() : {};
+  const studentId = viewer.role === 'STUDENT' ? viewer.studentId : (urlParams.get('id') || '');
   let currentStudent = null;
   let hasRenderedCharts = { subjects: false, trends: false };
+  let semesterListenerAttached = false;
 
   async function init() {
+<<<<<<< HEAD
     await loadStudentProfile();
     setupTabs();
     window.addEventListener('academicSemesterChanged', () => {
@@ -19,11 +22,17 @@
   }
 
   async function loadStudentProfile() {
+=======
+    const dataQualityNotice = document.getElementById('profileDataQualityNotice');
+    if (dataQualityNotice) dataQualityNotice.hidden = viewer.mode === 'demo';
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
     try {
+      if (!studentId) throw new Error('A student identifier is required.');
       const student = await window.API.getStudentById(studentId);
       currentStudent = student;
       renderHeader(student);
       await renderOverviewTab(student);
+<<<<<<< HEAD
       setupModal(student);
 
       const activeTabBtn = document.querySelector('.tab-btn.active');
@@ -40,6 +49,25 @@
           <a href="/pages/dashboard.html" class="btn btn-secondary" style="margin-top: 16px;">Back to Dashboard</a>
         </div>
       `;
+=======
+      await renderInterventionHistory(student);
+      setupTabs();
+      setupModal(student);
+      if (!semesterListenerAttached) {
+        semesterListenerAttached = true;
+        window.addEventListener('academicSemesterChanged', () => { hasRenderedCharts={subjects:false,trends:false}; init(); });
+      }
+    } catch (err) {
+      console.error('Failed to load student details:', err);
+      const state = document.getElementById('profileErrorState');
+      if (state) {
+        state.textContent = err.message || 'Student record could not be loaded.';
+        state.hidden = false;
+      }
+      document.querySelector('.student-header-box')?.setAttribute('hidden', '');
+      document.querySelector('.tabs-nav')?.setAttribute('hidden', '');
+      document.querySelectorAll('.tab-panel').forEach((panel) => panel.setAttribute('hidden', ''));
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
     }
   }
 
@@ -47,7 +75,7 @@
     document.getElementById('studentName').textContent = student.name;
     document.getElementById('studentRoll').textContent = student.roll;
     document.getElementById('studentDiv').textContent = student.division;
-    document.getElementById('studentSem').textContent = student.semester;
+    document.getElementById('studentSem').textContent = (student.semester || '').replace(/^Semester\s+/i, '');
     document.getElementById('studentUpdated').textContent = window.Utils.formatDate(student.updated_at);
     document.getElementById('studentRiskBadge').innerHTML = window.Utils.renderRiskBadge(student.risk_level);
 
@@ -70,7 +98,13 @@
     document.getElementById('indInternal').textContent = `${student.internal_marks}/30`;
     document.getElementById('indBacklogs').textContent = `${student.backlogs} course(s)`;
 
+<<<<<<< HEAD
     const probs = student.probabilities || { low: 0.1, medium: 0.2, high: 0.7 };
+=======
+    // 2. Probabilities
+    const prediction = await window.API.getPrediction(student.id);
+    const probs = prediction.probabilities || student.probabilities;
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
     const pLow = Math.round(probs.low * 100);
     const pMed = Math.round(probs.medium * 100);
     const pHigh = Math.round(probs.high * 100);
@@ -82,6 +116,13 @@
     document.getElementById('probHighBar').style.width = `${pHigh}%`;
     document.getElementById('probHighVal').textContent = `${pHigh}%`;
 
+<<<<<<< HEAD
+=======
+    const predMeta = document.getElementById('predictionMeta');
+    if (predMeta) predMeta.textContent = [prediction.model_version ? `Model ${prediction.model_version}` : '', prediction.low_confidence ? 'Low confidence' : '', prediction.updated_at ? `Updated ${window.Utils.formatDate(prediction.updated_at)}` : ''].filter(Boolean).join(' · ') || 'Current model output';
+
+    // 3. SHAP factors
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
     try {
       const exp = await window.API.getExplanation(student.id);
       renderShapFactors(exp.factors);
@@ -89,6 +130,14 @@
       console.error('Error fetching SHAP explanation:', err);
       document.getElementById('shapListContainer').innerHTML = '<div class="state-error">Unable to load SHAP factors.</div>';
     }
+  }
+
+  async function renderInterventionHistory(student) {
+    const tbody=document.getElementById('profileInterventionsBody'); if(!tbody)return;
+    tbody.innerHTML='<tr><td colspan="4" class="state-loading">Loading support history…</td></tr>';
+    try { const items=await window.API.getInterventions({student_id:student.id}); const filtered=items.filter((item)=>item.semester===student.semester_code||item.semester===`sem${student.semester}`||item.semester===sessionStorage.getItem('academic_semester')||!item.semester);
+      tbody.innerHTML=filtered.length?filtered.map((item)=>`<tr><td>${window.Utils.formatDate(item.date)}</td><td>${window.Utils.escapeHtml(item.type)}</td><td>${window.Utils.renderStatusBadge(item.status)}</td><td>${window.Utils.escapeHtml(item.notes||'')}</td></tr>`).join(''):'<tr><td colspan="4" class="state-empty">No interventions recorded for this semester.</td></tr>';
+    } catch(error) { tbody.innerHTML=`<tr><td colspan="4" class="state-error" role="alert">${window.Utils.escapeHtml(error.message)}</td></tr>`; }
   }
 
   function renderShapFactors(factors) {
@@ -109,7 +158,7 @@
           <div class="shap-header">
             <span class="shap-feature">${window.Utils.escapeHtml(f.label)}: <strong class="mono">${window.Utils.escapeHtml(f.value)}</strong></span>
             <span class="shap-contribution-text ${isPositive ? 'positive' : 'negative'}">
-              ${sign}${f.shap} impact
+              ${sign}${f.shap} contribution
             </span>
           </div>
           <div class="shap-visual">
@@ -135,7 +184,18 @@
       const subjects = await window.API.getSubjects(student.id);
       const tbody = document.getElementById('subjectsTableBody');
 
+<<<<<<< HEAD
       tbody.innerHTML = subjects.map(sub => {
+=======
+      if (!subjects.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="state-empty">No subject data is available.</td></tr>';
+        setChartState('subjectBarCanvas', 'No subject data is available.');
+        hasRenderedCharts.subjects = true;
+        return;
+      }
+      let tableHtml = '';
+      subjects.forEach(sub => {
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
         let statusBadge = '<span class="badge badge-risk-low">Satisfactory</span>';
         if (sub.status === 'Critical') {
           statusBadge = '<span class="badge badge-risk-high">Critical</span>';
@@ -161,6 +221,9 @@
       hasRenderedCharts.subjects = true;
     } catch (err) {
       console.error('Error rendering subjects:', err);
+      const tbody = document.getElementById('subjectsTableBody');
+      if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="state-error" role="alert">${window.Utils.escapeHtml(err.message || 'Subject data could not be loaded.')}</td></tr>`;
+      setChartState('subjectBarCanvas', err.message || 'Subject data could not be loaded.');
     }
   }
 
@@ -168,14 +231,37 @@
     if (hasRenderedCharts.trends) return;
     try {
       const trends = await window.API.getTrends(student.id);
-      if (window.Charts) {
-        window.Charts.renderStudentTrendsChart('trendLineCanvas', trends);
-        window.Charts.renderSgpaChart('sgpaBarCanvas', trends.past_sgpa);
+      if (!trends.months?.length) {
+        setChartState('trendLineCanvas', 'No trend data is available.');
+      } else if (trends.months.length) {
+        const period=document.getElementById('trendPeriod'); if(period) period.textContent=`${trends.months[0]} to ${trends.months[trends.months.length-1]}`;
+        if (window.Charts) window.Charts.renderStudentTrendsChart('trendLineCanvas', trends);
       }
+      if (!trends.past_sgpa?.length) setChartState('sgpaBarCanvas', 'No past SGPA data is available.');
+      else if (window.Charts) window.Charts.renderSgpaChart('sgpaBarCanvas', trends.past_sgpa);
       hasRenderedCharts.trends = true;
     } catch (err) {
       console.error('Error rendering trends:', err);
+      const period = document.getElementById('trendPeriod');
+      if (period) period.textContent = 'Unavailable';
+      setChartState('trendLineCanvas', err.message || 'Trend data could not be loaded.');
+      setChartState('sgpaBarCanvas', err.message || 'SGPA data could not be loaded.');
     }
+  }
+
+  function setChartState(canvasId, message) {
+    const canvas = document.getElementById(canvasId);
+    const region = canvas?.parentElement;
+    if (!region) return;
+    canvas.hidden = true;
+    let state = region.querySelector('.data-state');
+    if (!state) {
+      state = document.createElement('div');
+      state.className = 'data-state';
+      state.setAttribute('role', 'status');
+      region.appendChild(state);
+    }
+    state.textContent = message;
   }
 
   async function renderRecsTab(student) {
@@ -202,6 +288,7 @@
           </div>
           ${isStaff ? `
             <label class="rec-assign-box">
+<<<<<<< HEAD
               <input type="checkbox" ${rec.assigned ? 'checked' : ''} data-rec-id="${rec.id}" />
               <span>Mark as assigned</span>
             </label>
@@ -228,6 +315,21 @@
           });
         });
       }
+=======
+              <input type="checkbox" ${rec.assigned ? 'checked' : ''} data-rec-id="${rec.id}" ${viewer.role === 'STUDENT' ? 'disabled' : ''} />
+              <span>Mark as assigned</span>
+            </label>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+      container.querySelectorAll('[data-rec-id]').forEach((checkbox) => checkbox.addEventListener('change', async () => {
+        checkbox.disabled = true;
+        try { await window.API.updateRecommendation(student.id, checkbox.dataset.recId, checkbox.checked); }
+        catch (error) { checkbox.checked = !checkbox.checked; const note = document.createElement('p'); note.className='state-error'; note.setAttribute('role','alert'); note.textContent=`Assignment update failed: ${error.message}`; container.prepend(note); }
+        finally { checkbox.disabled = viewer.role === 'STUDENT'; }
+      }));
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
     } catch (err) {
       console.error('Error rendering recommendations:', err);
       container.innerHTML = '<div class="state-error">Failed to load recommendations.</div>';
@@ -272,12 +374,15 @@
     studentNameInput.value = `${student.name} (${student.roll})`;
     dateInput.value = new Date().toISOString().split('T')[0];
 
+<<<<<<< HEAD
     if (modalSetupDone) return;
     modalSetupDone = true;
 
     if (window.ModernSelect) {
       new window.ModernSelect(document.getElementById('modalInterventionType'));
     }
+=======
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
 
     const openModal = () => modal.classList.add('open');
     const closeModal = () => {
@@ -303,8 +408,13 @@
       }
 
       try {
+<<<<<<< HEAD
         await window.API.createIntervention({
           student_id: currentStudent.id,
+=======
+        const result = await window.API.createIntervention({
+          student_id: student.id,
+>>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
           type,
           date,
           status: 'Planned',
@@ -312,7 +422,9 @@
         });
         document.getElementById('modalNotes').value = '';
         closeModal();
-        alert('Intervention logged successfully.');
+        await renderInterventionHistory(student);
+        const feedback=document.getElementById('interventionFeedback');
+        if(feedback){feedback.textContent=result.demo_only ? result.message : (result.item ? `Intervention ${result.item.status.toLowerCase()} for ${result.item.student_name}.` : 'Intervention recorded.'); feedback.hidden=false;}
       } catch (err) {
         errBox.textContent = err.message || 'Failed to save intervention.';
         errBox.style.display = 'block';
