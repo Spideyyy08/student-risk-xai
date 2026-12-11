@@ -1,13 +1,12 @@
 /**
  * What-If Academic Risk Simulator Controller
  */
-(function() {
+(function () {
   'use strict';
 
   let currentStudent = null;
   let activeStudentId = null;
   let simulatedBacklogs = 0;
-  let modStudentSelect = null;
 
   const debouncedSimulate = window.Utils.debounce(runSimulation, 300);
 
@@ -16,32 +15,18 @@
       const urlParams = new URLSearchParams(window.location.search);
       const user = window.Auth ? window.Auth.getUser() : null;
 
-      if (window.Auth.getUser().mode === 'live' && sessionStorage.getItem('academic_semester') === 'sem4') {
+      if (user && user.mode === 'live' && sessionStorage.getItem('academic_semester') === 'sem4') {
         throw new Error('The current /simulator/what-if endpoint evaluates sem5 only. Switch to Sem 5 to run a live simulation.');
       }
+
       if (user && user.role === 'STUDENT') {
-<<<<<<< HEAD
-        activeStudentId = user.student_id || 'STU101';
+        activeStudentId = user.studentId || 'STU101';
         const selectorEl = document.querySelector('.selector-left');
         if (selectorEl) {
-          selectorEl.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;" id="studentSimBanner">
-              <strong style="color: var(--ink); font-size: 14px;">Loading profile...</strong>
-              <span class="recalculating-indicator" id="recalcStatus" aria-live="polite">Recalculating...</span>
-            </div>
-          `;
+          selectorEl.innerHTML = '<strong>Personal what-if simulation</strong><span class="text-muted">Hypothetical only; this will not change official records.</span><span class="recalculating-indicator" id="recalcStatus" aria-live="polite">Recalculating\u2026</span>';
         }
       } else {
-        activeStudentId = urlParams.get('student_id') || 'STU101';
-        await populateRosterDropdown();
-=======
-        activeStudentId = user.studentId;
-        const selectorEl = document.querySelector('.selector-left');
-        if (selectorEl) selectorEl.innerHTML = `<strong>Personal what-if simulation</strong><span class="text-muted">Hypothetical only; this will not change official records.</span><span class="recalculating-indicator" id="recalcStatus" aria-live="polite">Recalculating…</span>`;
-      } else {
         activeStudentId = urlParams.get('student_id') || '';
-
-        // Load all students for the dropdown
         const studentsData = await window.API.getStudents({ page: 1, page_size: 200 });
         const select = document.getElementById('studentSelect');
         const allStudents = studentsData.items || [];
@@ -50,73 +35,32 @@
 
         if (select) {
           select.innerHTML = '';
-          allStudents.forEach(st => {
+          allStudents.forEach((st) => {
             const opt = document.createElement('option');
             opt.value = st.id;
             opt.textContent = `${st.name} (${st.roll}) - Div ${st.division} [${st.risk_level} Risk]`;
             if (st.id === activeStudentId) opt.selected = true;
             select.appendChild(opt);
           });
-
           select.addEventListener('change', (e) => {
             activeStudentId = e.target.value;
             loadStudentData(activeStudentId);
           });
-
         }
->>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
       }
 
       setupControls();
       await loadStudentData(activeStudentId);
-<<<<<<< HEAD
-
-      window.addEventListener('academicSemesterChanged', async () => {
-        if (!user || user.role !== 'STUDENT') {
-          await populateRosterDropdown();
-        }
-        await loadStudentData(activeStudentId);
-=======
       window.addEventListener('academicSemesterChanged', () => {
-        if (window.Auth.getUser().mode === 'live' && sessionStorage.getItem('academic_semester') === 'sem4') { showError('The current /simulator/what-if endpoint evaluates sem5 only. Switch to Sem 5 to run a live simulation.'); return; }
+        if (window.Auth.getUser().mode === 'live' && sessionStorage.getItem('academic_semester') === 'sem4') {
+          showError('The current /simulator/what-if endpoint evaluates sem5 only. Switch to Sem 5 to run a live simulation.');
+          return;
+        }
         loadStudentData(activeStudentId);
->>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
       });
     } catch (err) {
       console.error('Failed to init simulator:', err);
       showError(err.message || 'The simulator could not be loaded.');
-    }
-  }
-
-  async function populateRosterDropdown() {
-    const select = document.getElementById('studentSelect');
-    if (!select) return;
-    const studentsData = await window.API.getStudents({ page: 1, page_size: 200 });
-    const allStudents = studentsData.items || [];
-
-    select.innerHTML = '';
-    allStudents.forEach(st => {
-      const opt = document.createElement('option');
-      opt.value = st.id;
-      opt.textContent = `${st.name} (${st.roll}) - Div ${st.division} [${st.risk_level} Risk]`;
-      if (st.id === activeStudentId) opt.selected = true;
-      select.appendChild(opt);
-    });
-
-    if (!select.dataset.bound) {
-      select.dataset.bound = 'true';
-      select.addEventListener('change', (e) => {
-        activeStudentId = e.target.value;
-        loadStudentData(activeStudentId);
-      });
-    }
-
-    if (window.ModernSelect) {
-      if (modStudentSelect && modStudentSelect.refresh) {
-        modStudentSelect.refresh();
-      } else {
-        modStudentSelect = new window.ModernSelect(select);
-      }
     }
   }
 
@@ -127,16 +71,6 @@
       const student = await window.API.getStudentById(studentId);
       currentStudent = student;
       simulatedBacklogs = student.backlogs;
-
-      const banner = document.getElementById('studentSimBanner');
-      if (banner) {
-        banner.innerHTML = `
-          ${window.Utils.renderRiskBadge(student.risk_level)}
-          <strong style="color: var(--ink); font-size: 14px;">${window.Utils.escapeHtml(student.name)} (${window.Utils.escapeHtml(student.roll)}) &bull; Div ${window.Utils.escapeHtml(student.division)}</strong>
-          <span class="text-muted" style="font-size: 12.5px;">&mdash; Self-Remediation Goal Simulator</span>
-          <span class="recalculating-indicator" id="recalcStatus" aria-live="polite">Recalculating...</span>
-        `;
-      }
 
       setSliderState('Attendance', student.attendance_pct, '%');
       setSliderState('Quiz', student.quiz_avg, '');
@@ -158,25 +92,19 @@
   }
 
   function setSliderState(name, val, unit) {
-    const slider = document.getElementById(`slider${name}`);
-    const baseline = document.getElementById(`base${name}`);
-    const readout = document.getElementById(`val${name}`);
-
-    slider.value = val;
-    baseline.textContent = `was ${val}${unit}`;
-    readout.textContent = `${val}${unit}`;
+    document.getElementById(`slider${name}`).value = val;
+    document.getElementById(`base${name}`).textContent = `was ${val}${unit}`;
+    document.getElementById(`val${name}`).textContent = `${val}${unit}`;
   }
 
   function setupControls() {
-    const sliderNames = [
+    [
       { name: 'Attendance', unit: '%' },
       { name: 'Quiz', unit: '' },
       { name: 'Assignment', unit: '%' },
       { name: 'Internal', unit: '' },
       { name: 'Practical', unit: '' }
-    ];
-
-    sliderNames.forEach(cfg => {
+    ].forEach((cfg) => {
       const slider = document.getElementById(`slider${cfg.name}`);
       const readout = document.getElementById(`val${cfg.name}`);
       slider.addEventListener('input', () => {
@@ -189,37 +117,33 @@
     const valBacklogs = document.getElementById('valBacklogs');
     document.getElementById('btnBacklogDec').addEventListener('click', () => {
       if (simulatedBacklogs > 0) {
-        simulatedBacklogs--;
+        simulatedBacklogs -= 1;
         valBacklogs.textContent = simulatedBacklogs;
         showRecalc(true);
         debouncedSimulate();
       }
     });
-
     document.getElementById('btnBacklogInc').addEventListener('click', () => {
       if (simulatedBacklogs < 6) {
-        simulatedBacklogs++;
+        simulatedBacklogs += 1;
         valBacklogs.textContent = simulatedBacklogs;
         showRecalc(true);
         debouncedSimulate();
       }
     });
-
     document.getElementById('btnResetSimulation').addEventListener('click', () => {
-      if (currentStudent) {
-        loadStudentData(currentStudent.id);
-      }
+      if (currentStudent) loadStudentData(currentStudent.id);
     });
   }
 
-  function showError(message) { const target=document.getElementById('simulatorError'); if(target){target.textContent=message;target.hidden=false;} }
+  function showError(message) {
+    const target = document.getElementById('simulatorError');
+    if (target) { target.textContent = message; target.hidden = false; }
+  }
 
   function showRecalc(visible) {
     const el = document.getElementById('recalcStatus');
-    if (el) {
-      if (visible) el.classList.add('visible');
-      else el.classList.remove('visible');
-    }
+    if (el) el.classList.toggle('visible', visible);
   }
 
   async function runSimulation() {
@@ -250,14 +174,14 @@
   function clearSimulationResult() {
     ['currentRiskBadge', 'simulatedRiskBadge'].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.textContent = '—';
+      if (el) el.textContent = '\u2014';
     });
     ['curr', 'sim'].forEach((prefix) => {
       ['Low', 'Med', 'High'].forEach((level) => {
         const bar = document.getElementById(`${prefix}Prob${level}Bar`);
         const value = document.getElementById(`${prefix}Prob${level}Val`);
         if (bar) bar.style.width = '0%';
-        if (value) value.textContent = '—';
+        if (value) value.textContent = '\u2014';
       });
     });
     const summary = document.getElementById('shiftSummaryText');
@@ -270,20 +194,17 @@
     const curr = result.current;
     const sim = result.simulated;
 
-<<<<<<< HEAD
-=======
-    const error=document.getElementById('simulatorError'); if(error) error.hidden=true;
-    const disclosure=document.getElementById('simulationDisclosure'); if(disclosure) disclosure.textContent = 'Hypothetical scenario only. Official academic records are not changed.';
+    const error = document.getElementById('simulatorError');
+    if (error) error.hidden = true;
+    const disclosure = document.getElementById('simulationDisclosure');
+    if (disclosure) disclosure.textContent = 'Hypothetical scenario only. Official academic records are not changed.';
 
-    // Badges
->>>>>>> 30fe354d4d9d61e17c7478d8850ed92ce9151705
     document.getElementById('currentRiskBadge').innerHTML = window.Utils.renderRiskBadge(curr.risk_level);
     document.getElementById('simulatedRiskBadge').innerHTML = window.Utils.renderRiskBadge(sim.risk_level);
 
     const banner = document.getElementById('shiftSummaryText');
     banner.className = 'shift-summary-banner';
-
-    const riskRank = { 'High': 3, 'Medium': 2, 'Low': 1 };
+    const riskRank = { High: 3, Medium: 2, Low: 1 };
     const currRank = riskRank[curr.risk_level];
     const simRank = riskRank[sim.risk_level];
 
@@ -319,13 +240,12 @@
   function renderSimShap(factors) {
     const container = document.getElementById('simShapContainer');
     if (!container) return;
-
     if (!factors || factors.length === 0) {
       container.innerHTML = '<div class="state-empty">No feature weights computed.</div>';
       return;
     }
 
-    container.innerHTML = factors.map(f => {
+    container.innerHTML = factors.map((f) => {
       const isPositive = f.shap >= 0;
       const absVal = Math.min(100, Math.round(Math.abs(f.shap) * 200));
       const sign = isPositive ? '+' : '';
@@ -333,19 +253,13 @@
         <div class="shap-item">
           <div class="shap-header">
             <span class="shap-feature">${window.Utils.escapeHtml(f.label)}: <strong class="mono">${window.Utils.escapeHtml(f.value)}</strong></span>
-            <span class="shap-contribution-text ${isPositive ? 'positive' : 'negative'}">
-              ${sign}${f.shap} contribution
-            </span>
+            <span class="shap-contribution-text ${isPositive ? 'positive' : 'negative'}">${sign}${f.shap} contribution</span>
           </div>
           <div class="shap-visual">
             <div class="shap-axis"></div>
             <div class="shap-bar-container">
-              <div class="shap-bar-side-left">
-                ${!isPositive ? `<div class="shap-bar-negative" style="width: ${absVal}%;"></div>` : ''}
-              </div>
-              <div class="shap-bar-side-right">
-                ${isPositive ? `<div class="shap-bar-positive" style="width: ${absVal}%;"></div>` : ''}
-              </div>
+              <div class="shap-bar-side-left">${!isPositive ? `<div class="shap-bar-negative" style="width: ${absVal}%;"></div>` : ''}</div>
+              <div class="shap-bar-side-right">${isPositive ? `<div class="shap-bar-positive" style="width: ${absVal}%;"></div>` : ''}</div>
             </div>
           </div>
         </div>
@@ -353,9 +267,6 @@
     }).join('');
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
