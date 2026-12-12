@@ -10,9 +10,9 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.core.deps import get_current_user, require_roles
-from app.core.roles import UserRole, STAFF_ROLES
-from app.core.exceptions import AppException, ForbiddenException, NotFoundException
+from app.core.deps import require_roles
+from app.core.roles import STAFF_ROLES
+from app.core.exceptions import AppException, NotFoundException
 from app.models.user import User
 from app.models.student import Student
 from app.models.prediction import Prediction
@@ -44,12 +44,13 @@ def _normalize_risk(raw_label: str) -> str:
 @router.post("", response_model=PredictV2Response)
 def predict_single_v2(
     payload: PredictV2Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_roles(STAFF_ROLES))],
     db: Session = Depends(get_db),
 ):
     """
     Run single-student prediction using the pre-trained 19-feature Logistic Regression model.
-    Optionally persists the result to `predictions` when `save_to_db=True` (staff only).
+    Restricted to ADMIN and TEACHER roles.
+    Optionally persists the result to `predictions` when `save_to_db=True`.
     """
     feature_payload = payload.model_dump(exclude={"student_id", "semester", "save_to_db"})
     ml_res = call_ml_predict(feature_payload)
@@ -64,8 +65,6 @@ def predict_single_v2(
     prediction_id = None
 
     if payload.save_to_db:
-        if current_user.role not in [UserRole.ADMIN.value, UserRole.TEACHER.value, "ADMIN", "TEACHER"]:
-            raise ForbiddenException("Only faculty or administrators can persist predictions to student records.")
         if not payload.student_id:
             raise AppException(
                 "student_id is required when save_to_db=True.",

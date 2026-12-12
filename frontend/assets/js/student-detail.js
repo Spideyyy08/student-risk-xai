@@ -6,7 +6,7 @@
 
   const urlParams = new URLSearchParams(window.location.search);
   const viewer = window.Auth ? window.Auth.getUser() : {};
-  const studentId = viewer.role === 'STUDENT' ? (viewer.studentId || 'STU101') : (urlParams.get('id') || 'STU101');
+  const studentId = viewer.role === 'STUDENT' ? (viewer.studentId || '') : (urlParams.get('id') || '');
   let currentStudent = null;
   let hasRenderedCharts = { subjects: false, trends: false };
   let semesterListenerAttached = false;
@@ -99,17 +99,115 @@
     }
   }
 
+  function renderFollowupList(followups) {
+    if (!followups || !followups.length) return '';
+    return `
+      <ul style="list-style: none; margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--border-soft);">
+        ${followups.map((f) => `
+          <li style="margin-top: 4px; font-size: 12px; color: var(--text-muted);">
+            <span class="mono">${window.Utils.escapeHtml(f.created_at)}</span>
+            ${f.status ? `&middot; <strong>${window.Utils.escapeHtml(f.status)}</strong>` : ''}
+            &mdash; ${window.Utils.escapeHtml(f.note)}
+          </li>
+        `).join('')}
+      </ul>
+    `;
+  }
+
   async function renderInterventionHistory(student) {
     const tbody = document.getElementById('profileInterventionsBody');
     if (!tbody) return;
     tbody.innerHTML = '<tr><td colspan="4" class="state-loading">Loading support history\u2026</td></tr>';
+    const isStaff = viewer.role === 'TEACHER' || viewer.role === 'ADMIN';
+    const feedback = document.getElementById('interventionFeedback');
+
     try {
-      const items = await window.API.getInterventions({ student_id: student.id });
       const activeSem = sessionStorage.getItem('academic_semester') || 'sem5';
-      const filtered = items.filter((item) => item.semester === activeSem || !item.semester);
-      tbody.innerHTML = filtered.length
-        ? filtered.map((item) => `<tr><td>${window.Utils.formatDate(item.date)}</td><td>${window.Utils.escapeHtml(item.type)}</td><td>${window.Utils.renderStatusBadge(item.status)}</td><td>${window.Utils.escapeHtml(item.notes || '')}</td></tr>`).join('')
-        : '<tr><td colspan="4" class="state-empty">No interventions recorded for this semester.</td></tr>';
+      const items = await window.API.getInterventions({ student_id: student.id, semester: activeSem });
+      const filtered = (items || []).filter((item) => item.semester === activeSem || !item.semester);
+
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="state-empty">No interventions recorded for this semester.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((item) => `
+        <tr>
+          <td class="col-num" style="white-space: nowrap;">${window.Utils.formatDate(item.date)}</td>
+          <td>${window.Utils.escapeHtml(item.type)}</td>
+          <td>
+            <div style="display: flex; flex-direction: column; gap: 4px; align-items: flex-start;">
+              ${window.Utils.renderStatusBadge(item.status)}
+              ${isStaff ? `
+                <select class="form-select profile-int-status" data-int-id="${item.id}" style="padding: 2px 24px 2px 6px; font-size: 11.5px; width: auto;" aria-label="Update intervention status">
+                  <option value="Planned" ${item.status === 'Planned' ? 'selected' : ''}>Planned</option>
+                  <option value="In progress" ${item.status === 'In progress' ? 'selected' : ''}>In progress</option>
+                  <option value="Completed" ${item.status === 'Completed' ? 'selected' : ''}>Completed</option>
+                </select>
+              ` : ''}
+            </div>
+          </td>
+          <td>
+            <div>${window.Utils.escapeHtml(item.notes || '')}</div>
+            ${renderFollowupList(item.followups)}
+            ${isStaff ? `
+              <form class="profile-followup-form" data-int-id="${item.id}" style="display: flex; gap: 6px; margin-top: 8px;">
+                <input type="text" class="form-control" name="followup_note" placeholder="Add follow-up note\u2026" style="min-height: 30px; height: 30px; font-size: 12px;" />
+                <button type="submit" class="btn btn-secondary btn-sm">Add</button>
+              </form>
+            ` : ''}
+          </td>
+        </tr>
+      `).join('');
+
+      if (isStaff) {
+        tbody.querySelectorAll('.profile-int-status').forEach((sel) => {
+          sel.addEventListener('change', async (e) => {
+            const id = e.target.dataset.intId;
+            e.target.disabled = true;
+            try {
+              await window.API.updateIntervention(id, { status: e.target.value });
+              await renderInterventionHistory(student);
+              if (feedback) {
+                feedback.textContent = 'Intervention status updated.';
+                feedback.hidden = false;
+              }
+            } catch (err) {
+              if (feedback) {
+                feedback.textContent = err.message || 'Failed to update intervention status.';
+                feedback.hidden = false;
+              }
+              await renderInterventionHistory(student);
+            }
+          });
+        });
+
+        tbody.querySelectorAll('.profile-followup-form').forEach((fForm) => {
+          fForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = fForm.dataset.intId;
+            const input = fForm.querySelector('input[name="followup_note"]');
+            const note = input ? input.value.trim() : '';
+            if (!note) return;
+            const btn = fForm.querySelector('button[type="submit"]');
+            if (btn) btn.disabled = true;
+            try {
+              await window.API.addInterventionFollowup(id, { note });
+              await renderInterventionHistory(student);
+              if (feedback) {
+                feedback.textContent = 'Follow-up note saved.';
+                feedback.hidden = false;
+              }
+            } catch (err) {
+              if (feedback) {
+                feedback.textContent = err.message || 'Failed to save follow-up note.';
+                feedback.hidden = false;
+              }
+              if (btn) btn.disabled = false;
+            }
+          });
+        });
+      }
     } catch (error) {
       tbody.innerHTML = `<tr><td colspan="4" class="state-error" role="alert">${window.Utils.escapeHtml(error.message)}</td></tr>`;
     }
@@ -304,6 +402,8 @@
     const form = document.getElementById('quickInterventionForm');
     const studentNameInput = document.getElementById('modalStudentName');
     const dateInput = document.getElementById('modalDate');
+    const saveBtn = document.getElementById('btnSaveModal');
+    const errBox = document.getElementById('modalError');
     if (!modal) return;
 
     studentNameInput.value = `${student.name} (${student.roll})`;
@@ -312,10 +412,15 @@
     if (modalBound) return;
     modalBound = true;
 
-    const openModal = () => modal.classList.add('open');
+    const openModal = () => {
+      errBox.hidden = true;
+      errBox.textContent = '';
+      modal.classList.add('open');
+    };
     const closeModal = () => {
       modal.classList.remove('open');
-      document.getElementById('modalError').style.display = 'none';
+      errBox.hidden = true;
+      errBox.textContent = '';
     };
 
     openBtn.addEventListener('click', openModal);
@@ -324,23 +429,28 @@
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      errBox.hidden = true;
+      errBox.textContent = '';
+
       const type = document.getElementById('modalInterventionType').value;
+      const statusEl = document.getElementById('modalInterventionStatus');
+      const status = statusEl ? statusEl.value : 'Planned';
       const date = document.getElementById('modalDate').value;
       const notes = document.getElementById('modalNotes').value.trim();
-      const errBox = document.getElementById('modalError');
 
       if (!notes) {
         errBox.textContent = 'Please enter intervention notes.';
-        errBox.style.display = 'block';
+        errBox.hidden = false;
         return;
       }
 
+      if (saveBtn) saveBtn.disabled = true;
       try {
         const result = await window.API.createIntervention({
           student_id: currentStudent.id,
           type,
           date,
-          status: 'Planned',
+          status,
           notes
         });
         document.getElementById('modalNotes').value = '';
@@ -350,12 +460,14 @@
         if (feedback) {
           feedback.textContent = result.demo_only
             ? result.message
-            : (result.item ? `Intervention ${result.item.status.toLowerCase()} for ${result.item.student_name}.` : 'Intervention recorded.');
+            : (result.item ? `Intervention (${result.item.status}) saved for ${result.item.student_name}.` : 'Intervention recorded.');
           feedback.hidden = false;
         }
       } catch (err) {
         errBox.textContent = err.message || 'Failed to save intervention.';
-        errBox.style.display = 'block';
+        errBox.hidden = false;
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
       }
     });
   }

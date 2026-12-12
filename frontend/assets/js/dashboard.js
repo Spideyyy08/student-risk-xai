@@ -23,9 +23,15 @@
     document.getElementById('facultyDashboardContainer').style.display = 'block';
     document.getElementById('studentPortalContainer').style.display = 'none';
 
+    const isAdmin = user.role === 'ADMIN';
+    const viewAllBtn = document.getElementById('btnViewAllFiltered');
+    if (viewAllBtn) viewAllBtn.hidden = isAdmin;
+    const logIntLink = document.querySelector('a[href="/pages/interventions.html"]');
+    if (logIntLink) logIntLink.hidden = isAdmin;
+
     const adminBanner = document.getElementById('adminOverviewBanner');
     if (adminBanner) {
-      if (user.role === 'ADMIN') {
+      if (isAdmin) {
         adminBanner.hidden = false;
         adminBanner.style.display = 'flex';
         adminBanner.className = 'admin-overview-banner';
@@ -85,7 +91,7 @@
       const highRiskData = await window.API.getStudents({
         risk: 'HIGH', division: currentDivision, semester, page: 1, page_size: 8
       });
-      renderAttentionTable(highRiskData.items ? highRiskData.items.slice(0, 8) : []);
+      renderAttentionTable(highRiskData.items ? highRiskData.items.slice(0, 8) : [], isAdmin);
     } catch (err) {
       console.error('Failed to load high-risk students:', err);
       const attention = document.getElementById('attentionTableBody');
@@ -179,7 +185,7 @@
     window.Charts.renderClassShapChart('classShapCanvas', factors);
   }
 
-  function renderAttentionTable(students) {
+  function renderAttentionTable(students, isAdmin = false) {
     const tbody = document.getElementById('attentionTableBody');
     if (!tbody) return;
 
@@ -197,7 +203,10 @@
         <td class="col-num" style="${st.attendance_pct < 65 ? 'color: var(--risk-high); font-weight: 700;' : ''}">${st.attendance_pct}%</td>
         <td><span class="text-muted" style="font-size: 12.5px;">${window.Utils.escapeHtml(st.key_factor || 'Continuous evaluation deficit')}</span></td>
         <td>
-          <a href="/pages/student-detail.html?id=${encodeURIComponent(st.id)}" class="btn btn-secondary btn-sm">View Profile</a>
+          ${isAdmin
+            ? '<span class="text-muted">\u2014</span>'
+            : `<a href="/pages/student-detail.html?id=${encodeURIComponent(st.id)}" class="btn btn-secondary btn-sm">View Profile</a>`
+          }
         </td>
       </tr>
     `).join('');
@@ -235,7 +244,12 @@
     const container = document.getElementById('studentPortalContainer');
     container.hidden = false;
     container.style.display = 'block';
-    const studentId = user.studentId || user.student_id || 'STU101';
+    const studentId = user.studentId || user.student_id;
+
+    if (!studentId) {
+      container.innerHTML = '<div class="data-state" role="alert">This account is not linked to a student record. Contact the department administrator.</div>';
+      return;
+    }
 
     container.innerHTML = '<div class="data-state" role="status">Loading your academic record\u2026</div>';
     try {
@@ -308,7 +322,7 @@
 
         <section class="card student-support-history" aria-labelledby="studentSupportHistoryTitle">
           <div class="card-header"><h2 class="card-title" id="studentSupportHistoryTitle">Support history</h2></div>
-          <div class="card-body">${supportRecords.length ? `<ul class="support-history-list">${supportRecords.map((item) => `<li><div><strong>${window.Utils.escapeHtml(item.type)}</strong><span>${window.Utils.formatDate(item.date)}</span></div><p>${window.Utils.escapeHtml(item.notes || 'No notes recorded.')}</p>${window.Utils.renderStatusBadge(item.status)}</li>`).join('')}</ul>` : '<p class="state-empty">No support records are available for this semester.</p>'}</div>
+          <div class="card-body">${supportRecords.length ? `<ul class="support-history-list">${supportRecords.map((item) => `<li><div><strong>${window.Utils.escapeHtml(item.type)}</strong><span>${window.Utils.formatDate(item.date)}</span></div><p>${window.Utils.escapeHtml(item.notes || 'No notes recorded.')}</p>${(item.followups && item.followups.length) ? `<p style="font-size: 11.5px; color: var(--text-muted);">Follow-ups: ${item.followups.map((f) => `${window.Utils.escapeHtml(f.created_at)}: ${window.Utils.escapeHtml(f.note)}`).join(' | ')}</p>` : ''}${window.Utils.renderStatusBadge(item.status)}</li>`).join('')}</ul>` : '<p class="state-empty">No support records are available for this semester.</p>'}</div>
         </section>
       `;
     } catch (error) {

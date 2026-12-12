@@ -106,11 +106,15 @@
 
     <section class="section profile-history" aria-labelledby="profileSupportHistoryTitle">
       <div class="section-head">
-        <h2 class="section-title" id="profileSupportHistoryTitle">Intervention history</h2>
+        <div>
+          <h2 class="section-title" id="profileSupportHistoryTitle">Intervention history</h2>
+          <div class="section-note">Saved interventions, status updates, and follow-up notes for this student.</div>
+        </div>
       </div>
+      <p id="interventionFeedback" class="footnote" role="status" hidden></p>
       <div class="table-container">
         <table class="table">
-          <thead><tr><th>Date</th><th>Support type</th><th>Status</th><th>Notes</th></tr></thead>
+          <thead><tr><th>Date</th><th>Support type</th><th>Status</th><th>Notes &amp; follow-ups</th></tr></thead>
           <tbody id="profileInterventionsBody"><tr><td colspan="4" class="state-loading">Loading support history…</td></tr></tbody>
         </table>
       </div>
@@ -197,8 +201,6 @@
     </section>
   </div>
 
-  <p id="interventionFeedback" class="footnote" role="status" hidden></p>
-
   <div class="modal-backdrop" id="interventionModal" role="dialog" aria-modal="true" aria-labelledby="modalInterventionTitle">
     <div class="modal-box">
       <div class="modal-header">
@@ -211,14 +213,24 @@
             <label for="modalStudentName" class="form-label">Student</label>
             <input type="text" id="modalStudentName" class="form-control" readonly />
           </div>
-          <div class="form-group">
-            <label for="modalInterventionType" class="form-label">Intervention type</label>
-            <select id="modalInterventionType" class="form-select" required>
-              <option value="Counselling">Counselling</option>
-              <option value="Extra class">Extra class</option>
-              <option value="Parent meeting">Parent meeting</option>
-              <option value="Mentor assigned">Mentor assigned</option>
-            </select>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="modalInterventionType" class="form-label">Intervention type</label>
+              <select id="modalInterventionType" class="form-select" required>
+                <option value="Counselling">Counselling</option>
+                <option value="Extra class">Extra class</option>
+                <option value="Parent meeting">Parent meeting</option>
+                <option value="Mentor assigned">Mentor assigned</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="modalInterventionStatus" class="form-label">Status</label>
+              <select id="modalInterventionStatus" class="form-select" required>
+                <option value="Planned">Planned</option>
+                <option value="In progress">In progress</option>
+                <option value="Completed">Completed</option>
+              </select>
+            </div>
           </div>
           <div class="form-group">
             <label for="modalDate" class="form-label">Scheduled date</label>
@@ -228,7 +240,7 @@
             <label for="modalNotes" class="form-label">Intervention notes and action plan</label>
             <textarea id="modalNotes" class="form-textarea" placeholder="Describe the concern, support assigned and agreed next steps." required></textarea>
           </div>
-          <div id="modalError" class="form-error" hidden></div>
+          <div id="modalError" class="form-error" role="alert" hidden></div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" id="btnCancelModal">Cancel</button>

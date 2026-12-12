@@ -20,7 +20,10 @@
       }
 
       if (user && user.role === 'STUDENT') {
-        activeStudentId = user.studentId || 'STU101';
+        activeStudentId = user.studentId;
+        if (!activeStudentId) {
+          throw new Error('This account is not linked to a student record. Contact the department administrator.');
+        }
         const selectorEl = document.querySelector('.selector-left');
         if (selectorEl) {
           selectorEl.innerHTML = '<strong>Personal what-if simulation</strong><span class="text-muted">Hypothetical only; this will not change official records.</span><span class="recalculating-indicator" id="recalcStatus" aria-live="polite">Recalculating\u2026</span>';

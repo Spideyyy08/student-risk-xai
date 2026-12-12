@@ -115,8 +115,10 @@
         btn.disabled = true;
         try {
           const result = await cfg.send(payload);
-          message(ok, result.message || 'The server accepted the academic entry.', 'success');
+          const riskNote = result.prediction ? ` Updated risk: ${result.prediction.risk_level}.` : '';
+          message(ok, `${result.message || 'The server accepted the academic entry.'}${riskNote}`, 'success');
           cfg.reset();
+          await loadOptions();
         } catch (error) {
           message(err, error.message || 'The record could not be saved.', 'error');
         } finally {
@@ -169,7 +171,10 @@
         const res = await window.API.postImports({ records: batch });
         const failed = (res.errors || []).map((x) => `Row ${x.row}: ${x.message}`).join(' | ');
         message(status, [res.message, `${res.rows_ok} accepted; ${res.rows_failed} failed.`, failed].filter(Boolean).join(' '), res.rows_failed ? 'error' : 'success');
-        if (!res.rows_failed) preview.hidden = true;
+        if (!res.rows_failed) {
+          preview.hidden = true;
+          await loadOptions();
+        }
       } catch (error) {
         message(status, error.message, 'error');
       } finally {

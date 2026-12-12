@@ -1,11 +1,11 @@
 """
-Teacher Intervention Logging Endpoints.
+Teacher Intervention Logging & Follow-Up Endpoints.
 """
 
 from typing import Annotated, Optional, List
 from datetime import date
 from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, desc
 
 from app.db.session import get_db
@@ -15,14 +15,51 @@ from app.core.exceptions import AppException
 from app.schemas.intervention import (
     InterventionCreate,
     InterventionUpdate,
+    InterventionFollowupCreate,
+    InterventionFollowupOut,
     InterventionOut,
     InterventionCreateResponse,
 )
 from app.models.user import User
 from app.models.student import Student
 from app.models.intervention import Intervention
+from app.models.intervention_followup import InterventionFollowup
+from app.models.audit_log import AuditLog
 
 router = APIRouter(prefix="/interventions", tags=["Interventions"])
+
+
+def _serialize_intervention(db: Session, inv: Intervention, student: Student) -> InterventionOut:
+    followups = db.scalars(
+        select(InterventionFollowup)
+        .options(selectinload(InterventionFollowup.author))
+        .where(InterventionFollowup.intervention_id == inv.id)
+        .order_by(InterventionFollowup.id)
+    ).all()
+
+    followup_items = [
+        InterventionFollowupOut(
+            id=f.id,
+            status=f.status,
+            note=f.note,
+            created_by_name=f.author.full_name if f.author else None,
+            created_at=f.created_at.strftime("%Y-%m-%d %H:%M"),
+        )
+        for f in followups
+    ]
+
+    return InterventionOut(
+        id=inv.id,
+        student_id=student.student_code,
+        student_name=student.name,
+        division=student.division,
+        semester=inv.semester_code,
+        type=inv.type,
+        date=inv.intervention_date.strftime("%Y-%m-%d"),
+        status=inv.status,
+        notes=inv.notes or "",
+        followups=followup_items,
+    )
 
 
 @router.get("", response_model=List[InterventionOut])
@@ -34,13 +71,13 @@ def list_interventions(
     semester: Optional[str] = Query(None),
 ):
     """
-    List logged interventions.
+    List logged interventions newest-first.
     Students can only view their own logged interventions.
     """
     query = (
         select(Intervention, Student)
         .join(Student, Intervention.student_id == Student.id)
-        .order_by(desc(Intervention.intervention_date), desc(Intervention.id))
+        .order_by(desc(Intervention.created_at), desc(Intervention.id))
     )
 
     if current_user.role == UserRole.STUDENT.value or current_user.role == "STUDENT":
@@ -53,28 +90,13 @@ def list_interventions(
         query = query.where(Intervention.semester_code == semester.strip())
 
     results = db.execute(query).all()
-
-    items = []
-    for inv, st in results:
-        items.append(
-            InterventionOut(
-                id=inv.id,
-                student_id=st.student_code,
-                student_name=st.name,
-                division=st.division,
-                semester=inv.semester_code,
-                type=inv.type,
-                date=inv.intervention_date.strftime("%Y-%m-%d"),
-                status=inv.status,
-                notes=inv.notes or "",
-            )
-        )
-    return items
+    return [_serialize_intervention(db, inv, st) for inv, st in results]
 
 
 @router.post("", response_model=InterventionCreateResponse)
 def create_intervention(
     payload: InterventionCreate,
+    request: Request,
     current_user: Annotated[User, Depends(require_roles(STAFF_ROLES))],
     db: Session = Depends(get_db),
 ):
@@ -107,32 +129,32 @@ def create_intervention(
         created_by=current_user.id,
     )
     db.add(inv)
+    db.flush()
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        username=current_user.username,
+        action="INTERVENTION_CREATED",
+        entity="INTERVENTION",
+        entity_id=str(inv.id),
+        ip=request.client.host if request.client else "127.0.0.1",
+    ))
+
     db.commit()
     db.refresh(inv)
 
-    out_item = InterventionOut(
-        id=inv.id,
-        student_id=student.student_code,
-        student_name=student.name,
-        division=student.division,
-        semester=inv.semester_code,
-        type=inv.type,
-        date=inv.intervention_date.strftime("%Y-%m-%d"),
-        status=inv.status,
-        notes=inv.notes or "",
-    )
-
-    return InterventionCreateResponse(success=True, item=out_item)
+    return InterventionCreateResponse(success=True, item=_serialize_intervention(db, inv, student))
 
 
 @router.patch("/{intervention_id}", response_model=InterventionCreateResponse)
 def update_intervention(
     intervention_id: int,
     payload: InterventionUpdate,
+    request: Request,
     current_user: Annotated[User, Depends(require_roles(STAFF_ROLES))],
     db: Session = Depends(get_db),
 ):
-    """Update intervention status or notes (ADMIN and TEACHER roles)."""
+    """Update intervention status/notes or append a follow-up note (ADMIN and TEACHER roles)."""
     row = db.execute(
         select(Intervention, Student)
         .join(Student, Intervention.student_id == Student.id)
@@ -146,19 +168,67 @@ def update_intervention(
         inv.status = payload.status
     if payload.notes is not None:
         inv.notes = payload.notes
+    if payload.followup_note and payload.followup_note.strip():
+        db.add(InterventionFollowup(
+            intervention_id=inv.id,
+            status=inv.status,
+            note=payload.followup_note.strip(),
+            created_by=current_user.id,
+        ))
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        username=current_user.username,
+        action="INTERVENTION_UPDATED",
+        entity="INTERVENTION",
+        entity_id=str(inv.id),
+        ip=request.client.host if request.client else "127.0.0.1",
+    ))
 
     db.commit()
     db.refresh(inv)
 
-    out_item = InterventionOut(
-        id=inv.id,
-        student_id=student.student_code,
-        student_name=student.name,
-        division=student.division,
-        semester=inv.semester_code,
-        type=inv.type,
-        date=inv.intervention_date.strftime("%Y-%m-%d"),
-        status=inv.status,
-        notes=inv.notes or "",
-    )
-    return InterventionCreateResponse(success=True, item=out_item)
+    return InterventionCreateResponse(success=True, item=_serialize_intervention(db, inv, student))
+
+
+@router.post("/{intervention_id}/followups", response_model=InterventionCreateResponse)
+def add_intervention_followup(
+    intervention_id: int,
+    payload: InterventionFollowupCreate,
+    request: Request,
+    current_user: Annotated[User, Depends(require_roles(STAFF_ROLES))],
+    db: Session = Depends(get_db),
+):
+    """Append a follow-up entry to an intervention without overwriting previous notes."""
+    row = db.execute(
+        select(Intervention, Student)
+        .join(Student, Intervention.student_id == Student.id)
+        .where(Intervention.id == intervention_id)
+    ).first()
+    if not row:
+        raise AppException(f"Intervention '{intervention_id}' not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+    inv, student = row
+    if payload.status is not None:
+        inv.status = payload.status
+
+    db.add(InterventionFollowup(
+        intervention_id=inv.id,
+        status=payload.status or inv.status,
+        note=payload.note,
+        created_by=current_user.id,
+    ))
+
+    db.add(AuditLog(
+        user_id=current_user.id,
+        username=current_user.username,
+        action="INTERVENTION_FOLLOWUP",
+        entity="INTERVENTION",
+        entity_id=str(inv.id),
+        ip=request.client.host if request.client else "127.0.0.1",
+    ))
+
+    db.commit()
+    db.refresh(inv)
+
+    return InterventionCreateResponse(success=True, item=_serialize_intervention(db, inv, student))

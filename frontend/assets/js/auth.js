@@ -8,15 +8,17 @@
   const KEYS = ['access_token', 'user_role', 'user_name', 'student_id', 'app_mode'];
 
   function isAuthenticated() {
-    return Boolean(sessionStorage.getItem('access_token'));
+    const token = sessionStorage.getItem('access_token');
+    const role = sessionStorage.getItem('user_role');
+    return Boolean(token && role);
   }
 
   function getUser() {
     const studentId = sessionStorage.getItem('student_id') || '';
     return {
-      token: sessionStorage.getItem('access_token'),
-      role: sessionStorage.getItem('user_role') || 'TEACHER',
-      name: sessionStorage.getItem('user_name') || 'Faculty Member',
+      token: sessionStorage.getItem('access_token') || '',
+      role: (sessionStorage.getItem('user_role') || '').toUpperCase(),
+      name: sessionStorage.getItem('user_name') || '',
       student_id: studentId,
       studentId: studentId,
       mode: sessionStorage.getItem('app_mode') || 'live'
@@ -26,8 +28,8 @@
   function setSession(authData, mode = 'live') {
     KEYS.forEach((key) => sessionStorage.removeItem(key));
     sessionStorage.setItem('access_token', authData.access_token);
-    sessionStorage.setItem('user_role', authData.role);
-    sessionStorage.setItem('user_name', authData.name);
+    sessionStorage.setItem('user_role', String(authData.role || '').toUpperCase());
+    sessionStorage.setItem('user_name', authData.name || '');
     if (authData.student_id || authData.studentId) {
       sessionStorage.setItem('student_id', authData.student_id || authData.studentId);
     }
@@ -54,10 +56,32 @@
     }
 
     const user = getUser();
+
+    // Admin has ONLY the Admin Dashboard
+    if (user.role === 'ADMIN') {
+      if (!path.includes('dashboard.html')) {
+        window.location.replace('/pages/dashboard.html');
+      }
+      return;
+    }
+
+    // Student cannot access Risk Predictor or staff pages, and is locked to own studentId
     if (user.role === 'STUDENT') {
-      const studentId = encodeURIComponent(user.studentId || 'STU101');
-      if (path.includes('data-entry.html') || path.includes('interventions.html') || path.includes('students.html')) {
-        window.location.replace(`/pages/student-detail.html?id=${studentId}`);
+      if (
+        path.includes('data-entry.html') ||
+        path.includes('interventions.html') ||
+        path.includes('students.html') ||
+        path.includes('risk-predictor.html')
+      ) {
+        window.location.replace('/pages/dashboard.html');
+        return;
+      }
+
+      if (path.includes('student-detail.html') && user.studentId) {
+        const requestedId = new URLSearchParams(window.location.search).get('id');
+        if (requestedId && requestedId !== user.studentId) {
+          window.location.replace(`/pages/student-detail.html?id=${encodeURIComponent(user.studentId)}`);
+        }
       }
     }
   }

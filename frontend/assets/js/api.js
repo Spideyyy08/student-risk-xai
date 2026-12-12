@@ -28,7 +28,10 @@
   }
 
   async function request(endpoint, options = {}, forceLive = false) {
-    if (!forceLive && currentMode() === 'demo') return handleDemo(endpoint, options);
+    if (currentMode() === 'demo') {
+      if (!forceLive) return handleDemo(endpoint, options);
+      throw new Error('This feature requires a live authenticated faculty session. Please sign out and sign in with institutional credentials.');
+    }
 
     const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
     const token = sessionStorage.getItem('access_token');
@@ -178,7 +181,7 @@
     if (path === '/interventions' && method === 'POST') {
       const student = findStudentInPool(body.student_id);
       if (!student) throw new Error('Choose a student from the sample cohort.');
-      const item = { id: `DEMO-${Date.now()}`, student_id: student.id, student_name: student.name, division: student.division, semester: body.semester || semester, type: body.type, date: body.date, status: body.status || 'Planned', notes: body.notes || '' };
+      const item = { id: `DEMO-${Date.now()}`, student_id: student.id, student_name: student.name, division: student.division, semester: body.semester || semester, type: body.type, date: body.date, status: body.status || 'Planned', notes: body.notes || '', followups: [] };
       window.MockData.INTERVENTIONS.unshift(item);
       return { success: true, item };
     }
@@ -188,6 +191,15 @@
       if (!item) throw new Error('Intervention not found.');
       if (body.status) item.status = body.status;
       if (body.notes !== undefined) item.notes = body.notes;
+      return { success: true, item };
+    }
+    const intFollowup = path.match(/^\/interventions\/([A-Za-z0-9_-]+)\/followups$/);
+    if (intFollowup && method === 'POST') {
+      const item = window.MockData.INTERVENTIONS.find((x) => String(x.id) === intFollowup[1]);
+      if (!item) throw new Error('Intervention not found.');
+      if (body.status) item.status = body.status;
+      item.followups = item.followups || [];
+      item.followups.push({ id: Date.now(), status: item.status, note: body.note, created_by_name: 'Faculty member', created_at: new Date().toISOString().slice(0, 16).replace('T', ' ') });
       return { success: true, item };
     }
 
@@ -233,6 +245,7 @@
     getInterventions: (params = {}) => request(`/interventions?${queryString({ semester: currentSemester(), ...params })}`),
     createIntervention: (data) => request('/interventions', { method: 'POST', body: JSON.stringify({ semester: currentSemester(), ...data }) }),
     updateIntervention: (id, data) => request(`/interventions/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+    addInterventionFollowup: (id, data) => request(`/interventions/${id}/followups`, { method: 'POST', body: JSON.stringify(data) }),
     postAttendance: (data) => request('/attendance', { method: 'POST', body: JSON.stringify(data) }),
     postAssessments: (data) => request('/assessments', { method: 'POST', body: JSON.stringify(data) }),
     postAssignments: (data) => request('/assignments', { method: 'POST', body: JSON.stringify(data) }),

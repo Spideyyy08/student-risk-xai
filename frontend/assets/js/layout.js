@@ -13,23 +13,20 @@
   }
 
   function navigationFor(user) {
-    const sid = encodeURIComponent(user.studentId || 'STU101');
     if (user.role === 'STUDENT') {
-      return [
-        { id: 'dashboard', label: 'My Dashboard', href: '/pages/dashboard.html' },
-        { id: 'myProfile', label: 'My Academic Profile', href: `/pages/student-detail.html?id=${sid}` },
-        { id: 'simulator', label: 'What-If Simulator', href: `/pages/what-if.html?student_id=${sid}` },
-        { id: 'predictor', label: 'Risk Predictor (v2)', href: '/pages/risk-predictor.html' }
+      const sid = user.studentId ? encodeURIComponent(user.studentId) : '';
+      const items = [
+        { id: 'dashboard', label: 'My Dashboard', href: '/pages/dashboard.html' }
       ];
+      if (sid) {
+        items.push({ id: 'myProfile', label: 'My Academic Profile', href: `/pages/student-detail.html?id=${sid}` });
+        items.push({ id: 'simulator', label: 'What-If Simulator', href: `/pages/what-if.html?student_id=${sid}` });
+      }
+      return items;
     }
     if (user.role === 'ADMIN') {
       return [
-        { id: 'dashboard', label: 'Department Overview', href: '/pages/dashboard.html' },
-        { id: 'students', label: 'Students', href: '/pages/students.html' },
-        { id: 'simulator', label: 'What-If Simulator', href: '/pages/what-if.html' },
-        { id: 'predictor', label: 'Risk Predictor (v2)', href: '/pages/risk-predictor.html' },
-        { id: 'interventions', label: 'Interventions', href: '/pages/interventions.html' },
-        { id: 'dataEntry', label: 'Data Entry', href: '/pages/data-entry.html' }
+        { id: 'dashboard', label: 'Department Overview', href: '/pages/dashboard.html' }
       ];
     }
     return [

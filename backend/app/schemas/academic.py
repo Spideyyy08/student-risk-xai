@@ -2,7 +2,7 @@
 Academic Assessment, Attendance, Subject Breakdown, and Trend Schemas.
 """
 
-from typing import Any, List, Dict, Union
+from typing import Any, List, Dict, Optional, Union
 from pydantic import BaseModel, ConfigDict, field_validator
 
 
@@ -96,4 +96,4 @@ class AssignmentCreate(BaseModel):
 class DataEntryResponse(BaseModel):
     success: bool = True
     message: str
-    prediction: PredictionSummary
+    prediction: Optional[PredictionSummary] = None

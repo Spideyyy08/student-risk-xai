@@ -15,6 +15,7 @@ from app.models.model_version import ModelVersion
 from app.models.prediction import Prediction
 from app.models.recommendation import Recommendation
 from app.models.intervention import Intervention
+from app.models.intervention_followup import InterventionFollowup
 from app.models.import_batch import ImportBatch
 from app.models.audit_log import AuditLog
 
@@ -31,6 +32,7 @@ __all__ = [
     "Prediction",
     "Recommendation",
     "Intervention",
+    "InterventionFollowup",
     "ImportBatch",
     "AuditLog",
 ]

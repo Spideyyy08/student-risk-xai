@@ -4,7 +4,7 @@ Tracks faculty-initiated support sessions, counselling, and parent communication
 """
 
 from datetime import date, datetime, timezone
-from typing import Optional
+from typing import Optional, List
 from sqlalchemy import String, Text, Date, DateTime, ForeignKey, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
@@ -42,3 +42,9 @@ class Intervention(Base):
     # Relationships
     student: Mapped["Student"] = relationship("Student", back_populates="interventions")
     creator: Mapped[Optional["User"]] = relationship("User")
+    followups: Mapped[List["InterventionFollowup"]] = relationship(
+        "InterventionFollowup",
+        back_populates="intervention",
+        cascade="all, delete-orphan",
+        order_by="InterventionFollowup.id",
+    )

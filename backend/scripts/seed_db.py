@@ -1,7 +1,7 @@
 """
 Database Seeding Script.
 Populates 30-student cohort (15 SEDA-A, 15 SEDA-B), sem4 & sem5 subjects,
-raw attendance/assessment histories, demo users, interventions, and initial predictions.
+raw attendance/assessment histories, user accounts for all 30 students, interventions, and initial predictions.
 """
 
 import sys
@@ -188,11 +188,22 @@ def seed(reset: bool = False):
 
         db.flush()
 
-        print("Seeding demo users...")
+        print("Seeding admin, teacher, and all 30 individual student user accounts...")
         u_admin = User(username="admin", password_hash=hash_password("admin123"), full_name="Head of Department (Admin)", role="ADMIN", department="Computer Engineering", is_active=True)
         u_teacher = User(username="teacher", password_hash=hash_password("vit2026"), full_name="Prof. A. S. Sharma", role="TEACHER", department="Computer Engineering", is_active=True)
-        u_student = User(username="student", password_hash=hash_password("student123"), full_name="Aditya Kulkarni (Student)", role="STUDENT", student_id=student_entities[0].id, department="Computer Engineering", is_active=True)
-        db.add_all([u_admin, u_teacher, u_student])
+        db.add_all([u_admin, u_teacher])
+
+        student_pw = hash_password("student123")
+        for s_obj in student_entities:
+            db.add(User(
+                username=s_obj.roll,
+                password_hash=student_pw,
+                full_name=s_obj.name,
+                role="STUDENT",
+                student_id=s_obj.id,
+                department="Computer Engineering",
+                is_active=True,
+            ))
         db.flush()
 
         print("Seeding initial faculty interventions...")
@@ -229,6 +240,7 @@ def seed(reset: bool = False):
         print(f"High Risk:       {risk_counts['High']:2d} ({risk_counts['High']/30*100:5.1f}%)")
         print(f"Medium Risk:     {risk_counts['Medium']:2d} ({risk_counts['Medium']/30*100:5.1f}%)")
         print(f"Low Risk:        {risk_counts['Low']:2d} ({risk_counts['Low']/30*100:5.1f}%)")
+        print("Student Logins:  221101 .. 221130 (password: student123)")
         print("========================================================\n")
     finally:
         db.close()

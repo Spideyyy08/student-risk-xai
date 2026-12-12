@@ -34,7 +34,7 @@ def compute_features_for_student_semester(
         subjects = db.scalars(select(Subject)).all()
         subject_ids = [s.id for s in subjects]
 
-    # 1. Overall Attendance: mean over subjects of latest attendance_pct (tie-broken by id)
+    # 1. Overall Attendance: mean over subjects of latest saved attendance_pct
     subject_att_list: List[float] = []
     for sid in subject_ids:
         latest_att = db.scalars(
@@ -43,7 +43,7 @@ def compute_features_for_student_semester(
                 AttendanceRecord.student_id == student_id,
                 AttendanceRecord.subject_id == sid,
             )
-            .order_by(desc(AttendanceRecord.record_date), desc(AttendanceRecord.id))
+            .order_by(desc(AttendanceRecord.id), desc(AttendanceRecord.record_date))
             .limit(1)
         ).first()
         if latest_att is not None:

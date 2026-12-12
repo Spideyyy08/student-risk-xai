@@ -70,20 +70,10 @@ def test_predict_single_and_save_to_db(client_teacher, db_session, monkeypatch):
     assert latest.risk_level == "High"
 
 
-def test_student_cannot_save_to_db_or_run_batch(client_student, monkeypatch):
-    monkeypatch.setattr(
-        "app.api.v1.endpoints.predict.call_ml_predict",
-        lambda _: {
-            "risk_level": "Low Risk",
-            "probabilities": {"High Risk": 0.01, "Low Risk": 0.95, "Medium Risk": 0.04},
-            "confidence": 0.95,
-            "model_name": "Logistic Regression",
-        },
-    )
-
-    # Standalone prediction is allowed for student
-    ok_resp = client_student.post("/api/v1/predict", json=SAMPLE_V2_PAYLOAD)
-    assert ok_resp.status_code == 200
+def test_student_cannot_use_predict_endpoints(client_student):
+    # Standalone prediction is forbidden for student
+    forbid_single = client_student.post("/api/v1/predict", json=SAMPLE_V2_PAYLOAD)
+    assert forbid_single.status_code == 403
 
     # Persisting to DB is forbidden for student
     forbid_save = client_student.post(
@@ -98,14 +88,12 @@ def test_student_cannot_save_to_db_or_run_batch(client_student, monkeypatch):
 
 
 def test_predict_missing_and_invalid_features(client_teacher):
-    # Missing required feature
     missing = dict(SAMPLE_V2_PAYLOAD)
     del missing["attendance_rate"]
     resp1 = client_teacher.post("/api/v1/predict", json=missing)
     assert resp1.status_code == 422
     assert isinstance(resp1.json()["detail"], str)
 
-    # Out-of-bounds value
     invalid = dict(SAMPLE_V2_PAYLOAD)
     invalid["attendance_rate"] = 1.5
     resp2 = client_teacher.post("/api/v1/predict", json=invalid)

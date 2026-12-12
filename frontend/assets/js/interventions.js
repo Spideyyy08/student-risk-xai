@@ -1,5 +1,5 @@
 /**
- * Interventions Page Controller (Live Roster + Inline Status Updates)
+ * Interventions Page Controller (Live Roster + Inline Status Updates + Follow-up History)
  */
 (function () {
   'use strict';
@@ -49,7 +49,7 @@
         msg.className = 'form-error';
         msg.setAttribute('role', 'alert');
         msg.textContent = `Student roster unavailable: ${err.message}`;
-        msg.style.display = 'block';
+        msg.hidden = false;
       }
     }
   }
@@ -66,6 +66,21 @@
       console.error('Failed to load interventions:', err);
       tbody.innerHTML = `<tr><td colspan="5" class="state-error" role="alert">${window.Utils.escapeHtml(err.message || 'Failed to load intervention records.')}</td></tr>`;
     }
+  }
+
+  function renderFollowups(followups) {
+    if (!followups || !followups.length) return '';
+    return `
+      <ul style="list-style: none; margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--border-soft);">
+        ${followups.map((f) => `
+          <li style="margin-top: 4px; font-size: 11.5px; color: var(--text-muted);">
+            <span class="mono">${window.Utils.escapeHtml(f.created_at)}</span>
+            ${f.status ? `&middot; <strong>${window.Utils.escapeHtml(f.status)}</strong>` : ''}
+            &mdash; ${window.Utils.escapeHtml(f.note)}
+          </li>
+        `).join('')}
+      </ul>
+    `;
   }
 
   function renderInterventionsTable() {
@@ -92,7 +107,7 @@
       <tr>
         <td class="col-num" style="white-space: nowrap;">${window.Utils.formatDate(i.date)}</td>
         <td>
-          <strong>${window.Utils.escapeHtml(i.student_name)}</strong>
+          <a href="/pages/student-detail.html?id=${encodeURIComponent(i.student_id)}" class="text-link"><strong>${window.Utils.escapeHtml(i.student_name)}</strong></a>
           <div class="text-muted" style="font-size: 11px;">Div ${window.Utils.escapeHtml(i.division || 'SEDA-A')}</div>
         </td>
         <td>${window.Utils.escapeHtml(i.type)}</td>
@@ -106,7 +121,14 @@
             </select>
           </div>
         </td>
-        <td><div style="max-width: 380px; font-size: 12.5px; line-height: 1.4;">${window.Utils.escapeHtml(i.notes)}</div></td>
+        <td>
+          <div style="max-width: 380px; font-size: 12.5px; line-height: 1.4;">${window.Utils.escapeHtml(i.notes)}</div>
+          ${renderFollowups(i.followups)}
+          <form class="int-followup-form" data-int-id="${i.id}" style="display: flex; gap: 6px; margin-top: 8px; max-width: 380px;">
+            <input type="text" class="form-control" name="followup_note" placeholder="Add follow-up note\u2026" style="min-height: 30px; height: 30px; font-size: 12px;" />
+            <button type="submit" class="btn btn-secondary btn-sm">Add</button>
+          </form>
+        </td>
       </tr>
     `).join('');
 
@@ -126,6 +148,27 @@
         }
       });
     });
+
+    tbody.querySelectorAll('.int-followup-form').forEach((fForm) => {
+      fForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = fForm.dataset.intId;
+        const input = fForm.querySelector('input[name="followup_note"]');
+        const note = input ? input.value.trim() : '';
+        if (!note) return;
+        const btn = fForm.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        try {
+          const res = await window.API.addInterventionFollowup(id, { note });
+          const idx = allInterventions.findIndex((x) => String(x.id) === String(id));
+          if (idx >= 0 && res.item) allInterventions[idx] = res.item;
+          renderInterventionsTable();
+        } catch (err) {
+          alert(err.message || 'Failed to add follow-up.');
+          if (btn) btn.disabled = false;
+        }
+      });
+    });
   }
 
   function setupEvents() {
@@ -134,10 +177,12 @@
 
     const form = document.getElementById('newInterventionForm');
     const msgBox = document.getElementById('intFormMessage');
+    const saveBtn = document.getElementById('btnSaveIntervention');
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      msgBox.style.display = 'none';
+      msgBox.hidden = true;
+      msgBox.textContent = '';
 
       const studentId = document.getElementById('intStudentSelect').value;
       const type = document.getElementById('intTypeSelect').value;
@@ -148,25 +193,30 @@
       if (!studentId || !notes) {
         msgBox.className = 'form-error';
         msgBox.setAttribute('role', 'alert');
-        msgBox.textContent = 'Please fill in all required fields.';
-        msgBox.style.display = 'block';
+        msgBox.textContent = 'Please select a student and enter intervention notes.';
+        msgBox.hidden = false;
         return;
       }
 
+      if (saveBtn) saveBtn.disabled = true;
       try {
         const res = await window.API.createIntervention({ student_id: studentId, type, status, date, notes });
         if (res.item) allInterventions.unshift(res.item);
         renderInterventionsTable();
         msgBox.className = 'footnote';
         msgBox.setAttribute('role', 'status');
-        msgBox.textContent = res.demo_only ? res.message : (res.message || 'Intervention recorded by the academic service.');
-        msgBox.style.display = 'block';
+        msgBox.textContent = res.demo_only
+          ? res.message
+          : (res.item ? `Intervention (${res.item.status}) saved for ${res.item.student_name}.` : 'Intervention recorded.');
+        msgBox.hidden = false;
         document.getElementById('intNotesInput').value = '';
       } catch (err) {
         msgBox.className = 'form-error';
         msgBox.setAttribute('role', 'alert');
         msgBox.textContent = err.message || 'Failed to save intervention.';
-        msgBox.style.display = 'block';
+        msgBox.hidden = false;
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
       }
     });
   }

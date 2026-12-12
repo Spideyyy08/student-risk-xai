@@ -35,7 +35,7 @@ def get_student_subject_breakdown(
                 AttendanceRecord.student_id == student_id,
                 AttendanceRecord.subject_id == s.id,
             )
-            .order_by(desc(AttendanceRecord.record_date), desc(AttendanceRecord.id))
+            .order_by(desc(AttendanceRecord.id), desc(AttendanceRecord.record_date))
             .limit(1)
         ).first()
         att_val = int(round(float(latest_att))) if latest_att is not None else 75
@@ -57,7 +57,7 @@ def get_student_subject_breakdown(
                 Assessment.subject_id == s.id,
                 Assessment.kind == "MIDSEM",
             )
-            .order_by(desc(Assessment.assessed_on), desc(Assessment.id))
+            .order_by(desc(Assessment.id), desc(Assessment.assessed_on))
         ).first()
         internal_val = int(round((midsem.score / midsem.max_score) * 30.0)) if (midsem and midsem.max_score > 0) else 18
 

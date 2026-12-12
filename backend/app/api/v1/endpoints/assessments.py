@@ -4,7 +4,7 @@ Assessment Data Entry Endpoint.
 
 from typing import Annotated
 from datetime import date
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 
@@ -17,6 +17,7 @@ from app.models.user import User
 from app.models.student import Student
 from app.models.subject import Subject
 from app.models.assessment import Assessment
+from app.models.audit_log import AuditLog
 from app.services.prediction_service import score_and_store_prediction
 
 router = APIRouter(prefix="/assessments", tags=["Data Entry"])
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/assessments", tags=["Data Entry"])
 @router.post("", response_model=DataEntryResponse)
 def log_assessment(
     payload: AssessmentCreate,
+    request: Request,
     current_user: Annotated[User, Depends(require_roles(STAFF_ROLES))],
     db: Session = Depends(get_db),
 ):
@@ -50,7 +52,6 @@ def log_assessment(
     if payload.score > payload.max:
         raise AppException(f"Score ({payload.score}) cannot exceed maximum marks ({payload.max}).", status_code=status.HTTP_422_UNPROCESSABLE_ENTITY)
 
-    # Kind mapping
     ass_type = payload.assessment.strip()
     if "mid" in ass_type.lower():
         kind = "MIDSEM"
@@ -69,15 +70,31 @@ def log_assessment(
         assessed_on=date.today(),
     )
     db.add(assess)
+    db.flush()
+    db.add(AuditLog(
+        user_id=current_user.id,
+        username=current_user.username,
+        action="ASSESSMENT_SAVED",
+        entity="ASSESSMENT",
+        entity_id=str(assess.id),
+        ip=request.client.host if request.client else "127.0.0.1",
+    ))
     db.commit()
 
-    pred = score_and_store_prediction(db, student.id, semester_code=subject.semester_code)
-
-    return DataEntryResponse(
-        success=True,
-        message=f"{payload.assessment} score recorded for {student.name}. Risk profile recomputed.",
-        prediction=PredictionSummary(
+    pred_summary = None
+    try:
+        pred = score_and_store_prediction(db, student.id, semester_code=subject.semester_code)
+        pred_summary = PredictionSummary(
             risk_level=pred.risk_level,
             probabilities={"low": pred.p_low, "medium": pred.p_medium, "high": pred.p_high},
-        ),
+        )
+    except AppException as exc:
+        if exc.status_code != status.HTTP_503_SERVICE_UNAVAILABLE:
+            raise
+
+    msg = (
+        f"{payload.assessment} score recorded for {student.name}. Risk profile recomputed."
+        if pred_summary
+        else f"{payload.assessment} score recorded for {student.name} (prediction pending: ML artifacts not loaded)."
     )
+    return DataEntryResponse(success=True, message=msg, prediction=pred_summary)
